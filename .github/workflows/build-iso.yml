@@ -11,14 +11,6 @@ on:
         description: "Publish ISO to GitHub Releases"
         type: boolean
         default: true
-  push:
-    branches:
-      - main
-    paths:
-      - "profile/**"
-      - "aur/**"
-      - "scripts/**"
-      - ".github/workflows/build-iso.yml"
 
 permissions:
   contents: write
