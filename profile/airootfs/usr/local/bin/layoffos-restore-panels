@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Layoff OS — Self-healing top bar & bottom dock recovery.
+# Ensures both the macOS Golden Gate top menu bar and bottom floating dock exist.
+set -u
+
+for _ in $(seq 1 30); do
+    if qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "1+1" >/dev/null 2>&1; then
+        break
+    fi
+    sleep 1
+done
+
+FORCE=0
+if [ "${1:-}" = "--force" ]; then
+    FORCE=1
+fi
+
+read -r HAS_TOP HAS_BOTTOM <<<"$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+    var ps = panels();
+    var top = 0, bottom = 0;
+    for (var i = 0; i < ps.length; i++) {
+        if (ps[i].location === "top") top = 1;
+        if (ps[i].location === "bottom") bottom = 1;
+    }
+    print(top + " " + bottom);
+' 2>/dev/null || echo "0 0")"
+
+if [ "$FORCE" -eq 0 ] && [ "${HAS_TOP:-0}" = "1" ] && [ "${HAS_BOTTOM:-0}" = "1" ]; then
+    exit 0
+fi
+
+if [ "$FORCE" -eq 1 ]; then
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+        var ps = panels();
+        for (var i = 0; i < ps.length; i++) ps[i].remove();
+    ' >/dev/null 2>&1 || true
+    HAS_TOP=0
+    HAS_BOTTOM=0
+fi
+
+if [ "${HAS_TOP:-0}" = "0" ]; then
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+        var bar = new Panel("org.kde.panel");
+        bar.location = "top";
+        bar.screen = 0;
+        bar.lengthMode = "fill";
+        bar.floating = false;
+        bar.hiding = "none";
+        bar.height = 30;
+
+        function addIfKnown(p, id) {
+            if (knownWidgetTypes.includes(id)) return p.addWidget(id);
+            return null;
+        }
+
+        var colorizer = addIfKnown(bar, "luisbocanegra.panel.colorizer");
+        if (colorizer) {
+            colorizer.currentConfigGroup = ["General"];
+            colorizer.writeConfig("configureFromAllWidgets", false);
+            colorizer.writeConfig("globalSettings", JSON.stringify({
+                "nativePanel": {
+                    "background": { "enabled": false, "opacity": 0, "shadow": false },
+                    "floatingDialogs": true
+                }
+            }));
+            colorizer.writeConfig("hideWidget", true);
+        }
+
+        addIfKnown(bar, "org.kde.mac.tahoe.liquid.globalmenu");
+        addIfKnown(bar, "org.kde.plasma.panelspacer");
+        addIfKnown(bar, "org.layoffos.livepill");
+        addIfKnown(bar, "org.kde.plasma.panelspacer");
+
+        var tray = addIfKnown(bar, "org.kde.plasma.systemtray");
+        if (tray) {
+            tray.currentConfigGroup = ["General"];
+            tray.writeConfig("shownItems", "");
+            tray.writeConfig("iconSpacing", 3);
+        }
+
+        addIfKnown(bar, "org.kde.mac-tahoe-liquid-kde.acrylicglass");
+        addIfKnown(bar, "org.kde.mac-tahoe-liquid-kde.notifications");
+        addIfKnown(bar, "org.kde.mac-tahoe-liquid-kde.bluetooth");
+        addIfKnown(bar, "org.kde.mac-tahoe-liquid-kde.wifi");
+        addIfKnown(bar, "org.kde.mac-tahoe-liquid-kde.battery");
+        var controls = addIfKnown(bar, "org.kde.mac-tahoe-liquid-kde.controlcenter");
+        if (controls) {
+            controls.currentConfigGroup = ["General"];
+            controls.writeConfig("statusOrderRevision", 3);
+        }
+        addIfKnown(bar, "org.kde.plasma.marginsseparator");
+
+        var clock = addIfKnown(bar, "org.kde.plasma.digitalclock");
+        if (clock) {
+            clock.currentConfigGroup = ["Appearance"];
+            clock.writeConfig("autoFontAndSize", "false");
+            clock.writeConfig("fontFamily", "SF Pro Text");
+            clock.writeConfig("fontSize", 10);
+            clock.writeConfig("fontWeight", 500);
+            clock.writeConfig("showDate", "true");
+            clock.writeConfig("use24hFormat", 1);
+            clock.writeConfig("showSeconds", 0);
+            clock.writeConfig("dateDisplayFormat", "BesideTime");
+            clock.writeConfig("dateFormat", "custom");
+            clock.writeConfig("customDateFormat", "ddd MMM d");
+        }
+    ' >/dev/null 2>&1 || true
+fi
+
+if [ "${HAS_BOTTOM:-0}" = "0" ]; then
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+        var dock = new Panel("org.kde.panel");
+        dock.location = "bottom";
+        dock.screen = 0;
+        dock.alignment = "center";
+        dock.lengthMode = "fit";
+        dock.floating = true;
+        dock.opacity = "translucent";
+        dock.hiding = "none";
+        dock.height = 68;
+
+        function addIfKnown(p, id) {
+            if (knownWidgetTypes.includes(id)) return p.addWidget(id);
+            return null;
+        }
+
+        var launcher = addIfKnown(dock, "org.kde.mac-tahoe-liquid-kde.launcher");
+        if (launcher) {
+            launcher.currentConfigGroup = ["General"];
+            launcher.writeConfig("icon", "view-app-grid");
+            launcher.writeConfig("launcherPreset", 1);
+        }
+
+        var tasks = addIfKnown(dock, "org.kde.mac.tahoe.liquid.icontasks");
+        if (tasks) {
+            tasks.currentConfigGroup = ["General"];
+            var candidates = [
+                "org.kde.dolphin.desktop",
+                "firefox.desktop",
+                "org.kde.konsole.desktop",
+                "org.kde.gwenview.desktop",
+                "org.kde.okular.desktop",
+                "layoffos-about.desktop",
+                "systemsettings.desktop"
+            ];
+            var pins = [];
+            for (var i = 0; i < candidates.length; i++) {
+                if (applicationExists(candidates[i])) pins.push("applications:" + candidates[i]);
+            }
+            tasks.writeConfig("launchers", pins);
+        }
+
+        addIfKnown(dock, "org.kde.mac-tahoe-liquid-kde.dockseparator");
+        addIfKnown(dock, "org.kde.mac-tahoe-liquid-kde.downloads");
+        var trash = addIfKnown(dock, "org.kde.mac-tahoe-liquid-kde.trashcan");
+        if (trash) {
+            trash.currentConfigGroup = ["General"];
+            trash.writeConfig("showSeparator", false);
+        }
+    ' >/dev/null 2>&1 || true
+fi
+
+# Ensure top bar floatingApplets=1 and dock panelOpacity=2
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+    var ps = panels();
+    for (var i = 0; i < ps.length; i++) {
+        if (ps[i].location === "bottom") {
+            ps[i].opacity = "translucent";
+            ps[i].floating = true;
+        }
+    }
+' >/dev/null 2>&1 || true
+
+qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true

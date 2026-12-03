@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-"""Layoff OS DropShelf — Floating Glass Drag & Drop Staging Shelf."""
+"""Layoff OS DropShelf — macOS 27 Golden Gate Floating Glass Staging Shelf."""
 import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QMimeData, Qt, QUrl
-from PyQt6.QtGui import QDrag, QFont
-from PyQt6.QtWidgets import (
-    QApplication,
-    QHBoxLayout,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtGui import QDrag
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout
+
+sys.path.insert(0, "/usr/lib/layoffos")
+from glass_ui import GlassWindow, make_header
 
 
 class DraggableList(QListWidget):
@@ -61,29 +55,25 @@ class DraggableList(QListWidget):
         drag.exec(Qt.DropAction.CopyAction)
 
 
-class DropShelfWindow(QWidget):
+class DropShelfWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__()
-        self.setWindowTitle("DropShelf — Layoff OS")
-        self.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
-        self.resize(260, 360)
+        super().__init__("DropShelf — Layoff OS", 280, 380, frameless=True)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
 
-        title = QLabel("DropShelf · Drag & Drop")
-        title.setFont(QFont("SF Pro Text", 12, QFont.Weight.Bold))
-        layout.addWidget(title)
+        layout.addWidget(make_header("DropShelf", "Drag & drop files or snippets"))
 
         self.list = DraggableList()
-        self.list.setStyleSheet("QListWidget { border-radius: 10px; padding: 6px; }")
         layout.addWidget(self.list)
 
         row = QHBoxLayout()
         btn_clear = QPushButton("Clear")
         btn_clear.clicked.connect(self.list.clear)
         btn_close = QPushButton("Hide")
+        btn_close.setObjectName("PrimaryButton")
         btn_close.clicked.connect(self.close)
         row.addWidget(btn_clear)
         row.addWidget(btn_close)

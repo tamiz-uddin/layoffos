@@ -1,7 +1,7 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=4
+pkgrel=5
 pkgdesc="macOS 27 Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
@@ -77,6 +77,29 @@ prepare() {
 from pathlib import Path
 import rounded_corners_compat
 rounded_corners_compat.apply(Path("KDE-Rounded-Corners-0.11.0"))
+
+# Patch menu_style.cpp to support [MacTahoeLiquidKde] MinimalMenuIcons=true
+ms = Path("src/offline/menu-style/menu_style.cpp")
+if ms.is_file():
+    src = ms.read_text(encoding="utf-8")
+    target = "        QStyleOptionMenuItem decoration(*row);\n        decoration.text = QStringLiteral(\" \");"
+    repl = (
+        "        QStyleOptionMenuItem decoration(*row);\n"
+        "        QSettings ggCfg(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + \"/kdeglobals\", QSettings::IniFormat);\n"
+        "        if (ggCfg.value(\"MacTahoeLiquidKde/MinimalMenuIcons\", true).toBool()) {\n"
+        "            decoration.icon = QIcon();\n"
+        "            decoration.maxIconWidth = 0;\n"
+        "        }\n"
+        "        decoration.text = QStringLiteral(\" \");"
+    )
+    if target in src and "MinimalMenuIcons" not in src:
+        src = src.replace(target, repl, 1)
+        src = src.replace(
+            "        if (row->maxIconWidth > 0 || !row->icon.isNull()) leading += icon + 6;",
+            "        if (!ggCfg.value(\"MacTahoeLiquidKde/MinimalMenuIcons\", true).toBool() && (row->maxIconWidth > 0 || !row->icon.isNull())) leading += icon + 6;",
+            1,
+        )
+        ms.write_text(src, encoding="utf-8")
 PYEOF
 }
 
@@ -147,6 +170,20 @@ for fname in ("ControlTile.qml", "NotificationSurface.qml"):
     f.write_text(t, encoding="utf-8")
 PYEOF
 
+  # Wire top-bar Acrylic Glass button to open layoffos-glass when available
+  python3 - <<PYEOF
+from pathlib import Path
+ag = Path("${pkgdir}/usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.acrylicglass/contents/ui/main.qml")
+if ag.is_file():
+    t = ag.read_text(encoding="utf-8")
+    if "layoffos-glass" not in t:
+        t = t.replace(
+            'onTriggered: NativeLauncher.SettingsRoute.open("acrylic_glass")',
+            'onTriggered: NativeLauncher.SettingsRoute.runCommand ? NativeLauncher.SettingsRoute.runCommand("/usr/local/bin/layoffos-glass") : NativeLauncher.SettingsRoute.open("acrylic_glass")',
+        )
+        ag.write_text(t, encoding="utf-8")
+PYEOF
+
   chmod -R a+rX "${pkgdir}/usr/share/plasma/plasmoids"
 
   # Install Plasma desktop themes (Light & Dark)
@@ -192,14 +229,58 @@ for laf_id in ("org.kde.mac-tahoe-liquid-kde.light", "org.kde.mac-tahoe-liquid-k
                 plugin[key] = plugin[key].replace("MacTahoe", "Golden Gate").replace("Tahoe", "Golden Gate")
         meta.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     window_controls.apply_global_theme(laf_dir)
+
+    # Harden L&F defaults (aurorae.v2 + MacGoldenGate decorations) and desktop-layout.js (no fatal throw)
+    defaults_f = laf_dir / "contents" / "defaults"
+    if defaults_f.is_file():
+        dt = defaults_f.read_text(encoding="utf-8")
+        dt = dt.replace("library=org.kde.kwin.aurorae\n", "library=org.kde.kwin.aurorae.v2\n")
+        dt = dt.replace("MacTahoeLiquidKde-Light", "MacGoldenGateLiquidKde-Light").replace("MacTahoeLiquidKde-Dark", "MacGoldenGateLiquidKde-Dark")
+        defaults_f.write_text(dt, encoding="utf-8")
+
+    layout_js = laf_dir / "contents" / "layouts" / "org.kde.plasma.desktop-layout.js"
+    if layout_js.is_file():
+        jt = layout_js.read_text(encoding="utf-8")
+        jt = jt.replace(
+            'if (missingWidgets.length) throw new Error("Layout reset: unavailable widgets: " + missingWidgets.join(", "));',
+            '// Graceful widget guard: never abort after panels are torn down.',
+        )
+        jt = jt.replace(
+            'bar.addWidget("org.kde.plasma.panelspacer");',
+            'bar.addWidget("org.kde.plasma.panelspacer");\nif (knownWidgetTypes.includes("org.layoffos.livepill")) bar.addWidget("org.layoffos.livepill");',
+            1,
+        )
+        layout_js.write_text(jt, encoding="utf-8")
 PYEOF
 
-  # Install Kvantum themes (Light & Dark)
-  install -d "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kde" "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark"
+  # Install Kvantum themes (Light & Dark) + Finder profiles with pure Liquid Glass translucency
+  install -d "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kde" "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark" \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinder" "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark"
   cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kde."{kvconfig,svg} \
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kde/"
   cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark."{kvconfig,svg} \
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark/"
+  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kde.kvconfig" \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinder/mac-tahoe-liquid-kdeFinder.kvconfig"
+  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kde.svg" \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinder/mac-tahoe-liquid-kdeFinder.svg"
+  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark.kvconfig" \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark/mac-tahoe-liquid-kdeFinderDark.kvconfig"
+  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark.svg" \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark/mac-tahoe-liquid-kdeFinderDark.svg"
+  python3 - <<PYEOF
+import re
+from pathlib import Path
+for kv in Path("${pkgdir}/usr/share/Kvantum").rglob("*.kvconfig"):
+    txt = kv.read_text(encoding="utf-8")
+    txt = re.sub(r'^translucent_windows=.*$', 'translucent_windows=true', txt, flags=re.M)
+    txt = re.sub(r'^blurring=.*$', 'blurring=true', txt, flags=re.M)
+    txt = re.sub(r'^blur_translucent=.*$', 'blur_translucent=true', txt, flags=re.M)
+    txt = re.sub(r'^reduce_window_opacity=.*$', 'reduce_window_opacity=12', txt, flags=re.M)
+    txt = re.sub(r'^reduce_menu_opacity=.*$', 'reduce_menu_opacity=10', txt, flags=re.M)
+    txt = re.sub(r'^opaque=.*$', 'opaque=', txt, flags=re.M)
+    kv.write_text(txt, encoding="utf-8")
+PYEOF
 
   # Install GTK 2/3/4 themes (Light & Dark) with Golden Gate glassy window controls
   install -d "${pkgdir}/usr/share/themes"
@@ -213,7 +294,13 @@ import window_controls
 
 theme_switch.default_wallpaper = lambda: "MacGoldenGate"
 for mode in ("Light", "Dark"):
-    window_controls.apply_gtk_controls(Path("${pkgdir}/usr/share/themes") / f"MacTahoeLiquidKde-{mode}")
+    tdir = Path("${pkgdir}/usr/share/themes") / f"MacTahoeLiquidKde-{mode}"
+    window_controls.apply_gtk_controls(tdir)
+    edge_css = "\n/* Golden Gate edge-to-edge sidebar */\n.navigation-sidebar, placessidebar, sidebar { border-radius: 0; border-right: 1px solid alpha(currentColor, 0.10); }\n"
+    for sub in ("gtk-3.0/gtk.css", "gtk-4.0/gtk.css"):
+        cf = tdir / sub
+        if cf.is_file():
+            cf.write_text(cf.read_text(encoding="utf-8") + edge_css, encoding="utf-8")
 PYEOF
 
   # Install cursors & icons
@@ -262,7 +349,18 @@ text = p.read_text(encoding="utf-8")
 old = '    base = data_home / "wallpapers"'
 new = '    base = data_home / "wallpapers"\n    if not (base / "MacGoldenGate").is_dir() and Path("/usr/share/wallpapers/MacGoldenGate").is_dir():\n        base = Path("/usr/share/wallpapers")'
 assert old in text, "Expected wallpaper base line not found"
-p.write_text(text.replace(old, new, 1), encoding="utf-8")
+text = text.replace(old, new, 1)
+
+# Post-switch panel health guard: restore top bar / dock if plasmashell drops them
+guard_target = "    _restore_own_compiled_effects()\n    return config_ok"
+guard_repl = (
+    "    _restore_own_compiled_effects()\n"
+    "    if context not in ('install', 'sync') and Path('/usr/local/bin/layoffos-restore-panels').is_file():\n"
+    "        subprocess.run(['/usr/local/bin/layoffos-restore-panels'], check=False)\n"
+    "    return config_ok"
+)
+assert guard_target in text, "Expected _restore_own_compiled_effects anchor not found"
+p.write_text(text.replace(guard_target, guard_repl, 1), encoding="utf-8")
 PYEOF
 
   cat > "${pkgdir}/usr/bin/mac-tahoe-theme-switch" <<'SH'

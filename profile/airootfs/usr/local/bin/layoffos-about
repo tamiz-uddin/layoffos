@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""About Layoff OS — macOS-style system overview & quick setup window."""
-import os
+"""About Layoff OS — macOS 27 Golden Gate system overview & quick setup window."""
 import platform
 import shutil
 import subprocess
@@ -9,15 +8,10 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QPixmap
-from PyQt6.QtWidgets import (
-    QApplication,
-    QFormLayout,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtWidgets import QApplication, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+
+sys.path.insert(0, "/usr/lib/layoffos")
+from glass_ui import GlassWindow, make_glass_card
 
 
 def _cpu_model() -> str:
@@ -46,56 +40,60 @@ def _disk_root() -> str:
     return f"{usage.used / (1024**3):.1f} GB / {usage.total / (1024**3):.1f} GB"
 
 
-class AboutWindow(QWidget):
+class AboutWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__()
-        self.setWindowTitle("About Layoff OS")
-        self.setFixedSize(440, 470)
+        super().__init__("About Layoff OS", 460, 520)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 28, 28, 24)
-        root.setSpacing(14)
+        root.setContentsMargins(24, 24, 24, 22)
+        root.setSpacing(12)
 
         logo_lbl = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         logo_path = Path("/usr/share/pixmaps/layoffos.png")
         if logo_path.is_file():
             pix = QPixmap(str(logo_path)).scaled(
-                104, 104, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                96, 96, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
             )
             logo_lbl.setPixmap(pix)
         root.addWidget(logo_lbl)
 
         title = QLabel("Layoff OS", alignment=Qt.AlignmentFlag.AlignCenter)
-        title.setFont(QFont("SF Pro Text", 22, QFont.Weight.Bold))
+        title.setFont(QFont("SF Pro Display", 22, QFont.Weight.Bold))
         root.addWidget(title)
 
         sub = QLabel("macOS 27 Golden Gate Edition · by Tamiz Uddin (tamiz.pro)", alignment=Qt.AlignmentFlag.AlignCenter)
-        sub.setStyleSheet("opacity: 0.72;")
+        sub.setObjectName("SubtitleLabel")
         root.addWidget(sub)
 
+        card, cl = make_glass_card()
         info = QFormLayout()
         info.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-        info.setHorizontalSpacing(16)
+        info.setHorizontalSpacing(14)
         info.setVerticalSpacing(8)
         info.addRow("<b>Processor</b>", QLabel(_cpu_model()))
         info.addRow("<b>Memory</b>", QLabel(_ram_total()))
         info.addRow("<b>Kernel</b>", QLabel(platform.release()))
         info.addRow("<b>Disk (/)</b>", QLabel(_disk_root()))
-        root.addLayout(info)
+        cl.addLayout(info)
+        root.addWidget(card)
         root.addStretch(1)
 
         theme_row = QHBoxLayout()
         btn_light = QPushButton("Golden Gate Light")
         btn_dark = QPushButton("Golden Gate Dark")
+        btn_glass = QPushButton("Liquid Glass…")
         btn_light.clicked.connect(lambda: subprocess.Popen(["mac-tahoe-theme-switch", "light"]))
         btn_dark.clicked.connect(lambda: subprocess.Popen(["mac-tahoe-theme-switch", "dark"]))
+        btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/local/bin/layoffos-glass"]))
         theme_row.addWidget(btn_light)
         theme_row.addWidget(btn_dark)
+        theme_row.addWidget(btn_glass)
         root.addLayout(theme_row)
 
         actions = QHBoxLayout()
         if shutil.which("calamares"):
             btn_install = QPushButton("Install Layoff OS")
+            btn_install.setObjectName("PrimaryButton")
             btn_install.clicked.connect(lambda: subprocess.Popen(["pkexec", "/usr/bin/calamares"]))
             actions.addWidget(btn_install)
         btn_update = QPushButton("Software Update…")

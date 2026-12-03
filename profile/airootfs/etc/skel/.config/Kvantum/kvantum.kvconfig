@@ -1,2 +1,5 @@
 [General]
-theme=mac-tahoe-liquid-kde
+theme=mac-tahoe-liquid-kdeDark
+
+[Applications]
+mac-tahoe-liquid-kdeFinderDark=dolphin

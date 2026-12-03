@@ -15,17 +15,22 @@ PlasmoidItem {
     readonly property bool hasPlayer: mprisModel.currentPlayer !== null
     readonly property string trackTitle: hasPlayer && mprisModel.currentPlayer.track ? mprisModel.currentPlayer.track : ""
     readonly property bool isPlaying: hasPlayer && mprisModel.currentPlayer.playbackStatus === Mpris.PlaybackStatus.Playing
+    readonly property bool isDarkText: Kirigami.Theme.textColor.r * 0.2126 + Kirigami.Theme.textColor.g * 0.7152 + Kirigami.Theme.textColor.b * 0.0722 < 0.5
 
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: Rectangle {
         id: pill
-        implicitWidth: Math.max(140, Math.min(280, row.implicitWidth + 22))
+        implicitWidth: Math.max(146, Math.min(290, row.implicitWidth + 24))
         implicitHeight: 24
         radius: 12
-        color: Kirigami.Theme.textColor.r < 0.5 ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.14)
+        color: root.isDarkText ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(0.11, 0.12, 0.16, 0.56)
         border.width: 1
-        border.color: Kirigami.Theme.textColor.r < 0.5 ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.22)
+        border.color: root.isDarkText ? Qt.rgba(1, 1, 1, 0.65) : Qt.rgba(1, 1, 1, 0.22)
+
+        Behavior on implicitWidth {
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
 
         RowLayout {
             id: row
@@ -45,19 +50,22 @@ PlasmoidItem {
                 font.pixelSize: 11
                 font.weight: Font.Medium
                 elide: Text.ElideRight
-                Layout.maximumWidth: 220
+                Layout.maximumWidth: 230
             }
         }
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            onEntered: pill.border.color = root.isDarkText ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(1, 1, 1, 0.38)
+            onExited: pill.border.color = root.isDarkText ? Qt.rgba(1, 1, 1, 0.65) : Qt.rgba(1, 1, 1, 0.22)
             onClicked: root.expanded = !root.expanded
         }
     }
 
     fullRepresentation: Item {
-        implicitWidth: 290
-        implicitHeight: 150
+        implicitWidth: 300
+        implicitHeight: 156
 
         ColumnLayout {
             anchors.fill: parent

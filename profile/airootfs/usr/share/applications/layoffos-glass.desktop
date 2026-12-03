@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Liquid Glass Appearance
+Comment=Adjust macOS 27 Golden Gate translucency, blur, and corner geometry
+Exec=/usr/local/bin/layoffos-glass
+Icon=preferences-desktop-theme
+Categories=Settings;DesktopSettings;
+Terminal=false

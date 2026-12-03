@@ -1,0 +1,7 @@
+[General]
+MenuBar=Disabled
+Show Full Path in Title=false
+
+[KTextEditor View]
+Scroll Past End=true
+Smooth Scroll=true

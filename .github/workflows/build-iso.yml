@@ -1,0 +1,92 @@
+name: Build Layoff OS ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild_golden_gate:
+        description: "Rebuild macos-golden-gate-kde package before building ISO"
+        type: boolean
+        default: true
+      publish_release:
+        description: "Publish ISO to GitHub Releases"
+        type: boolean
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - "profile/**"
+      - "aur/**"
+      - "scripts/**"
+      - ".github/workflows/build-iso.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Maximize free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start privileged Arch build container
+        run: |
+          docker run -d --privileged --name layoffos-build -v "$PWD:/work" archlinux:latest tail -f /dev/null
+
+      - name: Build local AUR packages
+        run: |
+          if [ "${{ github.event.inputs.rebuild_golden_gate || 'true' }}" = "true" ]; then
+            docker exec layoffos-build bash -c 'rm -f /work/aur-repo/x86_64/macos-golden-gate-kde-*.pkg.tar.zst'
+          fi
+          docker exec layoffos-build bash /work/scripts/build-packages.sh
+
+      - name: Build Layoff OS ISO
+        run: |
+          bash scripts/build-iso.sh
+          ls -lh out/*.iso
+
+      - name: Prepare release assets (handle 2 GiB GitHub Release limit)
+        id: prep
+        run: |
+          mkdir -p release-assets
+          ISO_PATH=$(ls out/*.iso | head -n 1)
+          ISO_NAME=$(basename "$ISO_PATH")
+          ISO_SIZE=$(stat -c%s "$ISO_PATH")
+          sha256sum "$ISO_PATH" > "release-assets/${ISO_NAME}.sha256"
+
+          # GitHub Releases limit per file is 2 GiB (2147483648 bytes)
+          if [ "$ISO_SIZE" -gt 2000000000 ]; then
+            split -b 1900M -d -a 2 "$ISO_PATH" "release-assets/${ISO_NAME}.part"
+            echo "split=true" >> "$GITHUB_OUTPUT"
+          else
+            cp "$ISO_PATH" "release-assets/${ISO_NAME}"
+            echo "split=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "iso_name=$ISO_NAME" >> "$GITHUB_OUTPUT"
+          ls -lh release-assets/
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: layoffos-iso
+          path: out/*.iso
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Layoff OS Golden Gate (Build #${{ github.run_number }})"
+          body: |
+            Automated cloud build of **Layoff OS (macOS 27 Golden Gate Edition)**.
+            - ISO: `${{ steps.prep.outputs.iso_name }}`
+            - If split into `.part00`, `.part01`, reassemble with:
+              `cat ${{ steps.prep.outputs.iso_name }}.part* > ${{ steps.prep.outputs.iso_name }}`
+          files: release-assets/*

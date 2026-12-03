@@ -1,0 +1,8 @@
+[General]
+MenuBar=Disabled
+PercentageOfMemoryUsageWarning=0.5
+
+[ImageView]
+EnlargeSmallerImages=false
+RenderingIntent=0
+ZoomMode=Autofit
