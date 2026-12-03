@@ -27,6 +27,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Cache built AUR packages
+        uses: actions/cache@v4
+        with:
+          path: aur-repo
+          key: aur-repo-${{ hashFiles('aur/calamares/PKGBUILD', 'aur/ttf-inter/PKGBUILD', 'aur/macos-golden-gate-kde/PKGBUILD') }}
+          restore-keys: |
+            aur-repo-
+
       - name: Start privileged Arch build container
         run: |
           docker run -d --privileged --name layoffos-build -v "$PWD:/work" archlinux:latest tail -f /dev/null
