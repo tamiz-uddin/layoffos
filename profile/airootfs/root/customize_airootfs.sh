@@ -75,8 +75,11 @@ systemctl enable NetworkManager.service
 systemctl enable bluetooth.service
 systemctl enable systemd-timesyncd.service
 
-# Plymouth graphical boot splash
-plymouth-set-default-theme layoffos-apple 2>/dev/null || true
+# Plymouth graphical boot splash (rebuild initramfs so layoffos-apple is baked in)
+if [ -f /usr/share/plymouth/themes/layoffos-apple/logo.png ] && [ -d /usr/share/plymouth/themes/spinner ]; then
+    cp -f /usr/share/plymouth/themes/layoffos-apple/logo.png /usr/share/plymouth/themes/spinner/watermark.png
+fi
+plymouth-set-default-theme -R layoffos-apple 2>/dev/null || plymouth-set-default-theme layoffos-apple 2>/dev/null || true
 
 # Fresh pacman keyring
 pacman-key --init

@@ -29,7 +29,9 @@ for _ in $(seq 1 45); do
 done
 
 if [ "$READY" -ne 1 ]; then
-    echo "PlasmaShell or Golden Gate widgets not ready in time; will retry next login."
+    echo "PlasmaShell or Golden Gate widgets not ready in time. Known widgets:"
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'print(knownWidgetTypes.join(", "))' 2>&1 || true
+    plasma-apply-lookandfeel -a org.kde.mac-tahoe-liquid-kde.light || true
     exit 1
 fi
 

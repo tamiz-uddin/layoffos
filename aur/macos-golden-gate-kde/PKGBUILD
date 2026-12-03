@@ -130,6 +130,7 @@ package() {
     cp -a "$p" "${pkgdir}/usr/share/plasma/plasmoids/"
   done
   tar --zstd -xf "${srcdir}/liquidglass-kde-widgets.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
+  chmod -R a+rX "${pkgdir}/usr/share/plasma/plasmoids"
 
   # Install Plasma desktop themes (Light & Dark)
   install -d "${pkgdir}/usr/share/plasma/desktoptheme"
