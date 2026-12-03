@@ -83,8 +83,21 @@ kdegraphics-thumbnailers
 
 # --- Fonts ---
 ttf-inter
+ttf-jetbrains-mono-nerd
 noto-fonts
 ttf-liberation
+
+# --- Premium Terminal & CLI ---
+fish
+starship
+zoxide
+fastfetch
+eza
+bat
+fzf
+ripgrep
+fd
+btop
 
 # --- Misc ---
 reflector

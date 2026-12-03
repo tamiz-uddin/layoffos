@@ -1,7 +1,7 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=3
+pkgrel=4
 pkgdesc="macOS 27 Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
@@ -130,6 +130,23 @@ package() {
     cp -a "$p" "${pkgdir}/usr/share/plasma/plasmoids/"
   done
   tar --zstd -xf "${srcdir}/liquidglass-kde-widgets.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
+
+  # Denser frosted Control Center glass (#1a1b21 dark tint, 68% light / 70% dark)
+  python3 - <<PYEOF
+import re
+from pathlib import Path
+cc = Path("${pkgdir}/usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui")
+for fname in ("ControlTile.qml", "NotificationSurface.qml"):
+    f = cc / fname
+    if not f.is_file():
+        continue
+    t = f.read_text(encoding="utf-8")
+    t = re.sub(r'(property\s+\w+\s+darkTint\s*:\s*)[^\n;]+', r'\1"#1a1b21"', t)
+    t = re.sub(r'(lightFallback\s*:\s*)[0-9.]+', r'\g<1>0.68', t)
+    t = re.sub(r'(darkFallback\s*:\s*)[0-9.]+', r'\g<1>0.70', t)
+    f.write_text(t, encoding="utf-8")
+PYEOF
+
   chmod -R a+rX "${pkgdir}/usr/share/plasma/plasmoids"
 
   # Install Plasma desktop themes (Light & Dark)

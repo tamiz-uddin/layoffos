@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Tamiz Uddin",
+                "Website": "https://tamiz.pro"
+            }
+        ],
+        "Description": "macOS-style click wallpaper to reveal desktop",
+        "Icon": "preferences-system-windows",
+        "Id": "click-wallpaper-reveal-desktop",
+        "License": "GPL-3.0-or-later",
+        "Name": "Click Wallpaper to Reveal Desktop",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

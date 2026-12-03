@@ -3,3 +3,7 @@ DefaultProfile=GoldenGate.profile
 
 [KonsoleWindow]
 ShowMenuBarByDefault=false
+ShowWindowTitleOnTitleBar=true
+
+[TabBar]
+TabBarVisibility=ShowTabBarWhenNeeded

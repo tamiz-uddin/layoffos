@@ -2,6 +2,7 @@
 BlurDecorations=true
 BlurStrength=4.0
 Brightness=1.1
+ComponentMaterials={"control-center":{"BlurStrength":9.0,"Brightness":0.88,"DarkGradientOverlay":true,"SurfaceTransparencyDark":30,"SurfaceTransparencyLight":32}}
 Contrast=1.0
 DarkGradientOverlay=true
 GradientBottomColor=#cecece
@@ -45,6 +46,7 @@ NightTemperature=3800
 
 [Plugins]
 blurEnabled=false
+click-wallpaper-reveal-desktopEnabled=true
 kwin4_effect_magiclampEnabled=true
 kwin4_effect_shapecornersEnabled=true
 liquidglassEnabled=true

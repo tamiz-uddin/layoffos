@@ -1,0 +1,39 @@
+format = """
+[╭─](bold #FF9500)$os$directory$git_branch$git_status$python$nodejs$rust$golang$c$docker_context
+[╰─❯](bold #FF9500) """
+right_format = """$cmd_duration$time"""
+
+[os]
+disabled = false
+style = "bold #FF9500"
+format = "[$symbol ]($style)"
+
+[os.symbols]
+Arch = "󰣇"
+Linux = ""
+
+[directory]
+style = "bold #FFB340"
+format = "[$path ]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = " "
+style = "bold #BF5AF2"
+format = "[$symbol$branch ]($style)"
+
+[git_status]
+style = "bold #FF9500"
+format = "([$all_status$ahead_behind ]($style))"
+
+[cmd_duration]
+min_time = 2000
+style = "dimmed #FFB340"
+format = "[$duration ]($style)"
+
+[time]
+disabled = false
+time_format = "%H:%M"
+style = "dimmed #F2EFE9"
+format = "[$time]($style)"
