@@ -37,8 +37,23 @@ qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
     }
 ' || true
 
-# Ensure floatingApplets=1 on top bar & reconfigure KWin Liquid Glass
+# Ensure floatingApplets=1 on top bar, centered fit-content dock, & reconfigure KWin Liquid Glass
 kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 2" --key floatingApplets 1 || true
+kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 3" --key floating 1 || true
+kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 3" --key panelLengthMode 1 || true
+kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 3" --key panelOpacity 2 || true
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+    var ps = panels();
+    for (var i = 0; i < ps.length; i++) {
+        if (ps[i].location === "bottom") {
+            ps[i].alignment = "center";
+            ps[i].lengthMode = "fit";
+            ps[i].floating = true;
+            ps[i].opacity = "translucent";
+            ps[i].height = 68;
+        }
+    }
+' >/dev/null 2>&1 || true
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure || true
 
 mkdir -p "$(dirname "$MARKER")"

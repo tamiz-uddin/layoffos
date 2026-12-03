@@ -125,6 +125,13 @@ build() {
     -DCMAKE_INSTALL_PREFIX=/usr
   cmake --build build-taskmanager -j"$(nproc)"
 
+  # 3b. macOS Liquid Global Menu C++/QML applet
+  cmake -B build-globalmenu -S "${srcdir}/src/offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DTAHOE_BUILD_LAUNCHER_MODULE=OFF
+  cmake --build build-globalmenu -j"$(nproc)"
+
   # 4. Continuous menu corners Qt6 style plugin
   cmake -B build-menustyle -S "${srcdir}/src/offline/menu-style" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -138,12 +145,16 @@ package() {
   DESTDIR="${pkgdir}" cmake --install build-acrylic
   DESTDIR="${pkgdir}" cmake --install build-rounded
   DESTDIR="${pkgdir}" cmake --install build-taskmanager
+  DESTDIR="${pkgdir}" cmake --install build-globalmenu
   DESTDIR="${pkgdir}" cmake --install build-menustyle
 
-  # Install QML plasmoids (including taskmanager QML root for icontasks + desktop widgets)
+  # Install QML plasmoids (skip compiled C++ plasmoids already installed above)
   install -d "${pkgdir}/usr/share/plasma/plasmoids"
   for p in "${srcdir}/src/offline/plasmoids"/*; do
     name="$(basename "$p")"
+    if [ "$name" = "org.kde.mac.tahoe.liquid.globalmenu" ]; then
+      continue
+    fi
     if [ "$name" = "org.kde.mac.tahoe.liquid.taskmanager" ]; then
       install -d "${pkgdir}/usr/share/plasma/plasmoids/${name}"
       cp -a "$p/contents" "${pkgdir}/usr/share/plasma/plasmoids/${name}/"
@@ -337,7 +348,7 @@ PYEOF
   cat > "${pkgdir}/usr/lib/macos-golden-gate-kde/scripts/defaults.json" <<'JSON'
 {
   "wallpaper": "MacGoldenGate",
-  "launcher_preset": 1
+  "launcher_preset": 2
 }
 JSON
 

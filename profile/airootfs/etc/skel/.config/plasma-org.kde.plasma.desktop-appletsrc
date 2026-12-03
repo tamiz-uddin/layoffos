@@ -33,17 +33,12 @@ plugin=org.kde.mac.tahoe.liquid.globalmenu
 immutability=1
 plugin=org.kde.plasma.panelspacer
 
-[Containments][2][Applets][13]
-immutability=1
-plugin=org.layoffos.livepill
-
-[Containments][2][Applets][14]
-immutability=1
-plugin=org.kde.plasma.panelspacer
-
 [Containments][2][Applets][15]
 immutability=1
 plugin=org.kde.plasma.systemtray
+
+[Containments][2][Applets][15][Configuration][General]
+iconSpacing=3
 
 [Containments][2][Applets][16]
 immutability=1
@@ -69,9 +64,20 @@ plugin=org.kde.mac-tahoe-liquid-kde.battery
 immutability=1
 plugin=org.kde.mac-tahoe-liquid-kde.controlcenter
 
+[Containments][2][Applets][21][Configuration][General]
+statusOrderRevision=3
+
 [Containments][2][Applets][22]
 immutability=1
 plugin=org.kde.plasma.marginsseparator
+
+[Containments][2][Applets][24]
+immutability=1
+plugin=org.kde.plasma.panelspacer
+
+[Containments][2][Applets][24][Configuration][General]
+expanding=false
+length=1
 
 [Containments][2][Applets][23]
 immutability=1
@@ -89,8 +95,19 @@ showDate=true
 showSeconds=0
 use24hFormat=1
 
+[Containments][2][Applets][25]
+immutability=1
+plugin=org.kde.plasma.panelspacer
+
+[Containments][2][Applets][25][Configuration][General]
+expanding=false
+length=10
+
 [Containments][2][Configuration]
-Applets=10,11,12,13,14,15,16,17,18,19,20,21,22,23
+Applets=10,11,12,15,16,17,18,19,20,21,22,24,23,25
+
+[Containments][2][General]
+AppletOrder=10;11;12;15;16;17;18;19;20;21;22;24;23;25
 
 [Containments][2][Configuration][General]
 alignment=0
@@ -113,32 +130,23 @@ plugin=org.kde.mac-tahoe-liquid-kde.launcher
 
 [Containments][3][Applets][30][Configuration][General]
 icon=view-app-grid
-launcherPreset=1
+launcherPreset=2
 
 [Containments][3][Applets][31]
 immutability=1
 plugin=org.kde.mac.tahoe.liquid.icontasks
 
 [Containments][3][Applets][31][Configuration][General]
-launchers=applications:org.kde.dolphin.desktop,applications:firefox.desktop,applications:org.kde.konsole.desktop,applications:org.kde.gwenview.desktop,applications:org.kde.okular.desktop,applications:layoffos-about.desktop,applications:systemsettings.desktop,applications:calamares-layoffos.desktop
+appsPinInitialized=true
+highlightWindows=true
+launchers=applications:systemsettings.desktop,applications:org.kde.mac-tahoe-liquid-kde.apps.desktop,applications:org.kde.dolphin.desktop,applications:firefox.desktop,applications:org.kde.konsole.desktop,applications:org.kde.gwenview.desktop,applications:org.kde.okular.desktop,applications:layoffos-about.desktop,applications:calamares-layoffos.desktop
+macOSDockIcons=true
 
-[Containments][3][Applets][32]
-immutability=1
-plugin=org.kde.mac-tahoe-liquid-kde.dockseparator
-
-[Containments][3][Applets][33]
-immutability=1
-plugin=org.kde.mac-tahoe-liquid-kde.downloads
-
-[Containments][3][Applets][34]
-immutability=1
-plugin=org.kde.mac-tahoe-liquid-kde.trashcan
-
-[Containments][3][Applets][34][Configuration][General]
-showSeparator=false
+[Containments][3][General]
+AppletOrder=30;31
 
 [Containments][3][Configuration]
-Applets=30,31,32,33,34
+Applets=30,31
 
 [Containments][3][Configuration][General]
 alignment=1

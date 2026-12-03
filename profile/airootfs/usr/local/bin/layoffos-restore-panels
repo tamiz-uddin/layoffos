@@ -68,8 +68,6 @@ if [ "${HAS_TOP:-0}" = "0" ]; then
 
         addIfKnown(bar, "org.kde.mac.tahoe.liquid.globalmenu");
         addIfKnown(bar, "org.kde.plasma.panelspacer");
-        addIfKnown(bar, "org.layoffos.livepill");
-        addIfKnown(bar, "org.kde.plasma.panelspacer");
 
         var tray = addIfKnown(bar, "org.kde.plasma.systemtray");
         if (tray) {
@@ -128,20 +126,25 @@ if [ "${HAS_BOTTOM:-0}" = "0" ]; then
         if (launcher) {
             launcher.currentConfigGroup = ["General"];
             launcher.writeConfig("icon", "view-app-grid");
-            launcher.writeConfig("launcherPreset", 1);
+            launcher.writeConfig("launcherPreset", 2);
         }
 
         var tasks = addIfKnown(dock, "org.kde.mac.tahoe.liquid.icontasks");
         if (tasks) {
             tasks.currentConfigGroup = ["General"];
+            tasks.writeConfig("appsPinInitialized", true);
+            tasks.writeConfig("highlightWindows", true);
+            tasks.writeConfig("macOSDockIcons", true);
             var candidates = [
+                "systemsettings.desktop",
+                "org.kde.mac-tahoe-liquid-kde.apps.desktop",
                 "org.kde.dolphin.desktop",
                 "firefox.desktop",
                 "org.kde.konsole.desktop",
                 "org.kde.gwenview.desktop",
                 "org.kde.okular.desktop",
                 "layoffos-about.desktop",
-                "systemsettings.desktop"
+                "calamares-layoffos.desktop"
             ];
             var pins = [];
             for (var i = 0; i < candidates.length; i++) {
@@ -149,24 +152,19 @@ if [ "${HAS_BOTTOM:-0}" = "0" ]; then
             }
             tasks.writeConfig("launchers", pins);
         }
-
-        addIfKnown(dock, "org.kde.mac-tahoe-liquid-kde.dockseparator");
-        addIfKnown(dock, "org.kde.mac-tahoe-liquid-kde.downloads");
-        var trash = addIfKnown(dock, "org.kde.mac-tahoe-liquid-kde.trashcan");
-        if (trash) {
-            trash.currentConfigGroup = ["General"];
-            trash.writeConfig("showSeparator", false);
-        }
     ' >/dev/null 2>&1 || true
 fi
 
-# Ensure top bar floatingApplets=1 and dock panelOpacity=2
+# Ensure top bar floatingApplets=1 and dock centered/fit/translucent
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
     var ps = panels();
     for (var i = 0; i < ps.length; i++) {
         if (ps[i].location === "bottom") {
+            ps[i].alignment = "center";
+            ps[i].lengthMode = "fit";
             ps[i].opacity = "translucent";
             ps[i].floating = true;
+            ps[i].height = 68;
         }
     }
 ' >/dev/null 2>&1 || true
