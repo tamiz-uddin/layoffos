@@ -1,9 +1,10 @@
 [KDE]
-LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark
+LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.light
+SingleClick=false
 widgetStyle=MacTahoe
 
 [General]
-ColorScheme=MacTahoeLiquidKdeDark
+ColorScheme=MacTahoeLiquidKdeLight
 Name=Tamiz Uddin
 fixed=SF Mono,10,-1,5,50,0,0,0,0,0
 font=SF Pro Text,10,-1,5,50,0,0,0,0,0
@@ -13,7 +14,7 @@ taskbarFont=SF Pro Text,10,-1,5,50,0,0,0,0,0
 toolBarFont=SF Pro Text,10,-1,5,50,0,0,0,0,0
 
 [Icons]
-Theme=MacTahoeLiquidKde-Icons-dark
+Theme=MacTahoeLiquidKde-Icons
 
 [MacTahoeLiquidKde]
 SystemMenuPreset=golden-gate

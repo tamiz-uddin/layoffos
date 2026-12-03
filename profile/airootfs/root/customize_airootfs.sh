@@ -48,12 +48,34 @@ chmod 440 /etc/sudoers.d/liveuser
 chmod +x /etc/skel/.config/plasma-workspace/env/qt-style.sh 2>/dev/null || true
 chmod +x /usr/local/bin/layoffos-golden-gate-setup 2>/dev/null || true
 
+# Remove extra KDE Global/Plasma themes so only Golden Gate Light & Dark are shown
+rm -rf /usr/share/plasma/look-and-feel/org.kde.air \
+       /usr/share/plasma/look-and-feel/org.kde.oxygen \
+       /usr/share/plasma/look-and-feel/org.kde.oxygenlight \
+       /usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop \
+       /usr/share/plasma/look-and-feel/org.kde.breezedark.desktop \
+       /usr/share/plasma/desktoptheme/air \
+       /usr/share/plasma/desktoptheme/oxygen
+if [ -f /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/metadata.json ]; then
+    python3 -c '
+import json
+from pathlib import Path
+p = Path("/usr/share/plasma/look-and-feel/org.kde.breeze.desktop/metadata.json")
+d = json.loads(p.read_text())
+d.setdefault("KPlugin", {})["NoDisplay"] = True
+p.write_text(json.dumps(d, indent=2) + "\n")
+' 2>/dev/null || true
+fi
+
 # Services for the live session (and, via unpackfs, the installed system)
 systemctl set-default graphical.target
 systemctl enable sddm.service
 systemctl enable NetworkManager.service
 systemctl enable bluetooth.service
 systemctl enable systemd-timesyncd.service
+
+# Plymouth graphical boot splash
+plymouth-set-default-theme layoffos-apple 2>/dev/null || true
 
 # Fresh pacman keyring
 pacman-key --init

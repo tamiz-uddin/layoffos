@@ -1,0 +1,15 @@
+[General]
+BrowseThroughArchives=true
+EditableUrl=false
+ShowFullPath=false
+ShowSelectionToggle=false
+ShowToolTips=true
+ViewMode=0
+
+[IconsMode]
+IconSize=64
+PreviewSize=64
+
+[MainWindow]
+MenuBar=Disabled
+ToolBarsMovable=Disabled

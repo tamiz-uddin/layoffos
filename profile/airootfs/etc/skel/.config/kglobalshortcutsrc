@@ -1,0 +1,12 @@
+[kwin]
+Overview=Meta+Up\tF3,Meta+W,Toggle Overview
+Walk Through Windows=Meta+Tab\tAlt+Tab,Alt+Tab,Walk Through Windows
+Walk Through Windows (Reverse)=Meta+Shift+Tab\tAlt+Shift+Tab,Alt+Shift+Tab,Walk Through Windows (Reverse)
+Window Close=Meta+Q\tAlt+F4,Alt+F4,Close Window
+
+[services][org.kde.krunner.desktop]
+_launch=Meta+Space\tAlt+Space\tSearch
+
+[services][org.kde.spectacle.desktop]
+EntireDesktopScreenShot=Meta+Shift+3\tPrint
+RectangularRegionScreenShot=Meta+Shift+4\tMeta+Shift+Print

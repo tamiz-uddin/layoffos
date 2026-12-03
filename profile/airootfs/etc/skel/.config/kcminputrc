@@ -1,3 +1,7 @@
+[Libinput][1][1]
+NaturalScroll=true
+
 [Mouse]
-cursorTheme=MacTahoeLiquidKde-Dark
+NaturalScroll=true
 cursorSize=24
+cursorTheme=MacTahoeLiquidKde

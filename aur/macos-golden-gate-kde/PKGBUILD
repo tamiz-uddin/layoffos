@@ -1,7 +1,7 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=1
+pkgrel=3
 pkgdesc="macOS 27 Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
@@ -59,10 +59,16 @@ makedepends=(
 source=(
   'golden-gate-source.tar.zst'
   'KDE-Rounded-Corners-0.11.0.tar.gz::https://github.com/matinlotfali/KDE-Rounded-Corners/archive/refs/tags/v0.11.0.tar.gz'
+  'liquidglass-kde-widgets.tar.zst::https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/raw/d811917b7b4df83bd2b06470607580e92341a800/src/offline/desktop-widgets/liquidglass-kde-widgets.tar.zst'
+  'wallpaper-light.jpg'
+  'wallpaper-dark.jpg'
 )
 sha256sums=(
   'SKIP'
   '73833c9835262ad212075539edad771af75adc5be62ef027e55e09da2b97f0cb'
+  'SKIP'
+  'SKIP'
+  'SKIP'
 )
 
 prepare() {
@@ -111,23 +117,31 @@ package() {
   DESTDIR="${pkgdir}" cmake --install build-taskmanager
   DESTDIR="${pkgdir}" cmake --install build-menustyle
 
-  # Install QML plasmoids (excluding taskmanager which cmake installed)
+  # Install QML plasmoids (including taskmanager QML root for icontasks + desktop widgets)
   install -d "${pkgdir}/usr/share/plasma/plasmoids"
   for p in "${srcdir}/src/offline/plasmoids"/*; do
     name="$(basename "$p")"
-    [ "$name" = "org.kde.mac.tahoe.liquid.taskmanager" ] && continue
+    if [ "$name" = "org.kde.mac.tahoe.liquid.taskmanager" ]; then
+      install -d "${pkgdir}/usr/share/plasma/plasmoids/${name}"
+      cp -a "$p/contents" "${pkgdir}/usr/share/plasma/plasmoids/${name}/"
+      cp -a "$p/metadata.json" "${pkgdir}/usr/share/plasma/plasmoids/${name}/"
+      continue
+    fi
     cp -a "$p" "${pkgdir}/usr/share/plasma/plasmoids/"
   done
+  tar --zstd -xf "${srcdir}/liquidglass-kde-widgets.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
 
   # Install Plasma desktop themes (Light & Dark)
   install -d "${pkgdir}/usr/share/plasma/desktoptheme"
   cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/plasma/desktoptheme/"
   cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/plasma/desktoptheme/"
 
-  # Install Look-and-Feel packages (Light & Dark) with Golden Gate branding
+  # Install Look-and-Feel packages under their KPlugin.Id (Light & Dark) with Golden Gate branding
   install -d "${pkgdir}/usr/share/plasma/look-and-feel"
-  cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/plasma/look-and-feel/"
-  cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/plasma/look-and-feel/"
+  cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Light" \
+    "${pkgdir}/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.light"
+  cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Dark" \
+    "${pkgdir}/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark"
 
   # Install Color Schemes (Light & Dark)
   install -d "${pkgdir}/usr/share/color-schemes"
@@ -139,6 +153,9 @@ package() {
 import json
 from pathlib import Path
 import window_controls
+import theme_switch
+
+theme_switch.default_wallpaper = lambda: "MacGoldenGate"
 
 src = Path("${srcdir}/src/offline/aurorae")
 dest = Path("${pkgdir}/usr/share/aurorae/themes")
@@ -146,15 +163,17 @@ for mode in ("Light", "Dark"):
     window_controls.assemble_aurorae(src, dest / f"MacGoldenGateLiquidKde-{mode}", mode, "MacGoldenGate")
 
 laf_root = Path("${pkgdir}/usr/share/plasma/look-and-feel")
-for mode in ("Light", "Dark"):
-    meta = laf_root / f"MacTahoeLiquidKde-{mode}/metadata.json"
+for laf_id in ("org.kde.mac-tahoe-liquid-kde.light", "org.kde.mac-tahoe-liquid-kde.dark"):
+    laf_dir = laf_root / laf_id
+    meta = laf_dir / "metadata.json"
     if meta.is_file():
         data = json.loads(meta.read_text(encoding="utf-8"))
         plugin = data.get("KPlugin", {})
-        for key in ("Name", "Description"):
-            if isinstance(plugin.get(key), str):
+        for key in list(plugin.keys()):
+            if key.split("[", 1)[0] in ("Name", "Description") and isinstance(plugin[key], str):
                 plugin[key] = plugin[key].replace("MacTahoe", "Golden Gate").replace("Tahoe", "Golden Gate")
         meta.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    window_controls.apply_global_theme(laf_dir)
 PYEOF
 
   # Install Kvantum themes (Light & Dark)
@@ -188,9 +207,13 @@ PYEOF
   install -d "${pkgdir}/usr/share/fonts/macos-golden-gate"
   find "${srcdir}/src/offline/fonts" -type f \( -name "*.ttf" -o -name "*.otf" \) -exec cp -a {} "${pkgdir}/usr/share/fonts/macos-golden-gate/" \;
 
-  # Install ONLY MacGoldenGate wallpaper (Light & Dark)
+  # Install MacGoldenGate wallpaper with AI-generated Light & Dark wallpapers
   install -d "${pkgdir}/usr/share/wallpapers"
   cp -a "${srcdir}/src/offline/wallpapers/MacGoldenGate" "${pkgdir}/usr/share/wallpapers/"
+  install -Dm644 "${srcdir}/wallpaper-light.jpg" \
+    "${pkgdir}/usr/share/wallpapers/MacGoldenGate/contents/images/4480x3088.jpg"
+  install -Dm644 "${srcdir}/wallpaper-dark.jpg" \
+    "${pkgdir}/usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg"
 
   # Install scripted KWin effects & scripts
   install -d "${pkgdir}/usr/share/kwin/effects" "${pkgdir}/usr/share/kwin/scripts"

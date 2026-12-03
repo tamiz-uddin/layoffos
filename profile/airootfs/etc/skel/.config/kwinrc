@@ -26,15 +26,30 @@ Saturation=1.13
 InactiveCornerRadius=22
 Size=22
 
+[ElectricBorders]
+Bottom=None
+BottomLeft=None
+BottomRight=None
+Left=None
+Right=None
+Top=None
+TopLeft=Overview
+TopRight=None
+
 [Plugins]
 blurEnabled=false
+kwin4_effect_magiclampEnabled=true
 kwin4_effect_shapecornersEnabled=true
 liquidglassEnabled=true
 mttkde_controlcenter_transitionEnabled=true
 mttkde_dock_flushEnabled=true
+overviewEnabled=true
+
+[TabBox]
+LayoutName=thumbnail_grid
 
 [org.kde.kdecoration2]
 ButtonsOnLeft=XIA
 ButtonsOnRight=
 library=org.kde.kwin.aurorae
-theme=__aurorae__svg__MacGoldenGateLiquidKde-Dark
+theme=__aurorae__svg__MacGoldenGateLiquidKde-Light

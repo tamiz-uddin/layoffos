@@ -8,6 +8,7 @@ intel-ucode
 amd-ucode
 mkinitcpio
 mkinitcpio-archiso
+plymouth
 grub
 efibootmgr
 syslinux
