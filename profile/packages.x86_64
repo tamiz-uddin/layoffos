@@ -76,6 +76,10 @@ macos-golden-gate-kde
 qt6-tools
 plasma5support
 python
+python-pyqt6
+pacman-contrib
+ffmpegthumbs
+kdegraphics-thumbnailers
 
 # --- Fonts ---
 ttf-inter

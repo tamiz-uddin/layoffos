@@ -1,6 +1,7 @@
 [General]
 BrowseThroughArchives=true
 EditableUrl=false
+PreviewsShown=true
 ShowFullPath=false
 ShowSelectionToggle=false
 ShowToolTips=true

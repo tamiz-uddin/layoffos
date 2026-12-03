@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=About Layoff OS
+GenericName=System Information
+Comment=View Layoff OS system info, switch Golden Gate Light/Dark, and launch installer
+Exec=/usr/local/bin/layoffos-about
+Icon=/usr/share/pixmaps/layoffos.png
+Terminal=false
+Categories=System;Settings;

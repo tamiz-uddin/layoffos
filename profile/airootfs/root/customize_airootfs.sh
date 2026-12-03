@@ -47,6 +47,7 @@ chmod 440 /etc/sudoers.d/liveuser
 # Make the env and setup scripts executable for all future users
 chmod +x /etc/skel/.config/plasma-workspace/env/qt-style.sh 2>/dev/null || true
 chmod +x /usr/local/bin/layoffos-golden-gate-setup 2>/dev/null || true
+chmod +x /usr/local/bin/layoffos-about /usr/local/bin/layoffos-updater /usr/local/bin/layoffos-dev-setup 2>/dev/null || true
 
 # Remove extra KDE Global/Plasma themes so only Golden Gate Light & Dark are shown
 rm -rf /usr/share/plasma/look-and-feel/org.kde.air \

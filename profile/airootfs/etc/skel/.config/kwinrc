@@ -36,6 +36,13 @@ Top=None
 TopLeft=Overview
 TopRight=None
 
+[NightColor]
+Active=true
+EveningBeginFixed=190000
+Mode=Times
+MorningBeginFixed=060000
+NightTemperature=3800
+
 [Plugins]
 blurEnabled=false
 kwin4_effect_magiclampEnabled=true

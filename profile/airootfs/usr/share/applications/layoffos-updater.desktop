@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Software Update
+GenericName=System Updater
+Comment=Check and install Layoff OS system updates
+Exec=/usr/local/bin/layoffos-updater
+Icon=system-software-update
+Terminal=false
+Categories=System;Settings;

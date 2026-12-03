@@ -3,6 +3,14 @@ Overview=Meta+Up\tF3,Meta+W,Toggle Overview
 Walk Through Windows=Meta+Tab\tAlt+Tab,Alt+Tab,Walk Through Windows
 Walk Through Windows (Reverse)=Meta+Shift+Tab\tAlt+Shift+Tab,Alt+Shift+Tab,Walk Through Windows (Reverse)
 Window Close=Meta+Q\tAlt+F4,Alt+F4,Close Window
+Window Quick Tile Left=Meta+Ctrl+Left,Meta+Left,Quick Tile Window to the Left
+Window Quick Tile Right=Meta+Ctrl+Right,Meta+Right,Quick Tile Window to the Right
+Window Quick Tile Top=Meta+Ctrl+Up,Meta+Up,Quick Tile Window to the Top
+Window Quick Tile Bottom=Meta+Ctrl+Down,Meta+Down,Quick Tile Window to the Bottom
+
+[plasmashell]
+clipboard_action=Meta+V,Meta+V,Show Clipboard Items at Mouse Position
+toggle do not disturb=Meta+Shift+D,none,Toggle do not disturb
 
 [services][org.kde.krunner.desktop]
 _launch=Meta+Space\tAlt+Space\tSearch

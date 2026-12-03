@@ -72,3 +72,6 @@ qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure || true
 mkdir -p "$(dirname "$MARKER")"
 touch "$MARKER"
 echo "=== $(date -Is) Golden Gate first-login setup completed ==="
+
+# Open About / Welcome window on first login
+nohup /usr/local/bin/layoffos-about >/dev/null 2>&1 &
