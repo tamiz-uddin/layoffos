@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Layoff OS Golden Gate setup
+Comment=Activates the macOS Golden Gate desktop on first login
+Exec=/usr/local/bin/layoffos-golden-gate-session
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+NoDisplay=true

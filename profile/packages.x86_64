@@ -1,0 +1,85 @@
+# Layoff OS — curated package list (x86_64)
+
+# --- Core system ---
+base
+linux
+linux-firmware
+intel-ucode
+amd-ucode
+mkinitcpio
+mkinitcpio-archiso
+grub
+efibootmgr
+syslinux
+os-prober
+squashfs-tools
+xz
+zstd
+less
+man-db
+man-pages
+sudo
+polkit
+nano
+dbus
+
+# --- Live networking ---
+networkmanager
+iwd
+wpa_supplicant
+dhcpcd
+wireless-regdb
+
+# --- KDE Plasma 6 desktop (Wayland + XWayland) ---
+plasma-meta
+breeze
+sddm
+konsole
+dolphin
+kate
+ark
+gwenview
+okular
+firefox
+xorg-xwayland
+xdg-utils
+xdg-user-dirs
+xdg-desktop-portal
+xdg-desktop-portal-kde
+kvantum
+
+# --- Audio ---
+pipewire
+pipewire-audio
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-utils
+sof-firmware
+
+# --- Bluetooth ---
+bluez
+
+# --- Filesystems (needed by Calamares partitioning) ---
+e2fsprogs
+dosfstools
+btrfs-progs
+exfatprogs
+ntfs-3g
+parted
+gptfdisk
+
+# --- Installer + macOS 27 Golden Gate Liquid Glass theming (local layoffos repo) ---
+calamares
+macos-golden-gate-kde
+qt6-tools
+plasma5support
+python
+
+# --- Fonts ---
+ttf-inter
+noto-fonts
+ttf-liberation
+
+# --- Misc ---
+reflector

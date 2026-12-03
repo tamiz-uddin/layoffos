@@ -1,0 +1,24 @@
+# Build outputs & archiso workdirs
+out/
+work/
+tmp/
+aur-repo/
+
+# makepkg build artifacts & downloaded tarballs (keep golden-gate-source.tar.zst)
+aur/*/src/
+aur/*/pkg/
+aur/*/*.pkg.tar.zst
+aur/*/*.tar.gz
+aur/*/*.zip
+aur/whitesur-*/
+
+# Logs & temporary screenshots
+*.log
+*.ppm
+*.png
+!profile/syslinux/splash.png
+!profile/airootfs/etc/calamares/branding/layoffos/*.png
+
+# Python bytecode
+__pycache__/
+*.py[cod]

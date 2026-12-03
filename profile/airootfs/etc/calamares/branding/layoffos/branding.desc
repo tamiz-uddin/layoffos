@@ -1,0 +1,19 @@
+---
+componentName: layoffos
+productName: Layoff OS
+version: "1.0"
+shortProductName: Layoff
+versionedName: Layoff OS 1.0
+productUrl: https://tamiz.pro
+supportUrl: https://tamiz.pro
+knownIssuesUrl: https://tamiz.pro
+releaseNotesUrl: https://tamiz.pro
+images:
+  - logo.png
+  - product.png
+style:
+  sidebarBackground: "#14161a"
+  sidebarText: "#e6e6e6"
+  sidebarTextHighlight: "#3daee9"
+  sidebarTextSelect: "#ffffff"
+slideshow: "slideshow.qml"

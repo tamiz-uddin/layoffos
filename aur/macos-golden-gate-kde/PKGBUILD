@@ -1,0 +1,232 @@
+# Maintainer: Tamiz Uddin <https://tamiz.pro>
+pkgname=macos-golden-gate-kde
+pkgver=0.91.4
+pkgrel=1
+pkgdesc="macOS 27 Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
+arch=('x86_64')
+url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
+license=('GPL-3.0-or-later')
+depends=(
+  'plasma-workspace'
+  'kwin'
+  'kvantum'
+  'qt6-tools'
+  'plasma5support'
+  'python'
+  'kdecoration'
+  'libplasma'
+  'libksysguard'
+  'plasma-nm'
+  'plasma-pa'
+  'powerdevil'
+  'bluez-qt'
+  'kitemmodels'
+)
+makedepends=(
+  'cmake'
+  'extra-cmake-modules'
+  'gcc'
+  'make'
+  'pkgconf'
+  'qt6-base'
+  'qt6-declarative'
+  'qt6-wayland'
+  'qt6-svg'
+  'kconfig'
+  'kconfigwidgets'
+  'kcoreaddons'
+  'kcrash'
+  'kglobalaccel'
+  'ki18n'
+  'kio'
+  'kservice'
+  'knotifications'
+  'kwidgetsaddons'
+  'kwindowsystem'
+  'kguiaddons'
+  'kcmutils'
+  'plasma-activities'
+  'plasma-activities-stats'
+  'libepoxy'
+  'libx11'
+  'libxcb'
+  'wayland'
+  'libdrm'
+  'vulkan-icd-loader'
+  'vulkan-headers'
+  'zstd'
+)
+source=(
+  'golden-gate-source.tar.zst'
+  'KDE-Rounded-Corners-0.11.0.tar.gz::https://github.com/matinlotfali/KDE-Rounded-Corners/archive/refs/tags/v0.11.0.tar.gz'
+)
+sha256sums=(
+  'SKIP'
+  '73833c9835262ad212075539edad771af75adc5be62ef027e55e09da2b97f0cb'
+)
+
+prepare() {
+  cd "${srcdir}"
+  PYTHONPATH="${srcdir}/src/scripts" python3 - <<'PYEOF'
+from pathlib import Path
+import rounded_corners_compat
+rounded_corners_compat.apply(Path("KDE-Rounded-Corners-0.11.0"))
+PYEOF
+}
+
+build() {
+  # 1. Acrylic Glass KWin effect
+  cmake -B build-acrylic -S "${srcdir}/src/offline/kwin-effects/acrylic-glass" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DGLASS_WAYLAND=ON \
+    -DGLASS_X11=OFF \
+    -DBUILD_TESTING=OFF
+  cmake --build build-acrylic -j"$(nproc)"
+
+  # 2. KDE Rounded Corners KWin effect
+  cmake -B build-rounded -S "${srcdir}/KDE-Rounded-Corners-0.11.0" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build-rounded -j"$(nproc)"
+
+  # 3. macOS Liquid Dock taskmanager applet + launcher QML
+  cmake -B build-taskmanager -S "${srcdir}/src/offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build-taskmanager -j"$(nproc)"
+
+  # 4. Continuous menu corners Qt6 style plugin
+  cmake -B build-menustyle -S "${srcdir}/src/offline/menu-style" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DMENU_STYLE_PLUGIN_DIR=/usr/lib/qt6/plugins/styles
+  cmake --build build-menustyle -j"$(nproc)"
+}
+
+package() {
+  # Install compiled C++/QML plugins
+  DESTDIR="${pkgdir}" cmake --install build-acrylic
+  DESTDIR="${pkgdir}" cmake --install build-rounded
+  DESTDIR="${pkgdir}" cmake --install build-taskmanager
+  DESTDIR="${pkgdir}" cmake --install build-menustyle
+
+  # Install QML plasmoids (excluding taskmanager which cmake installed)
+  install -d "${pkgdir}/usr/share/plasma/plasmoids"
+  for p in "${srcdir}/src/offline/plasmoids"/*; do
+    name="$(basename "$p")"
+    [ "$name" = "org.kde.mac.tahoe.liquid.taskmanager" ] && continue
+    cp -a "$p" "${pkgdir}/usr/share/plasma/plasmoids/"
+  done
+
+  # Install Plasma desktop themes (Light & Dark)
+  install -d "${pkgdir}/usr/share/plasma/desktoptheme"
+  cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/plasma/desktoptheme/"
+  cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/plasma/desktoptheme/"
+
+  # Install Look-and-Feel packages (Light & Dark) with Golden Gate branding
+  install -d "${pkgdir}/usr/share/plasma/look-and-feel"
+  cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/plasma/look-and-feel/"
+  cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/plasma/look-and-feel/"
+
+  # Install Color Schemes (Light & Dark)
+  install -d "${pkgdir}/usr/share/color-schemes"
+  cp -a "${srcdir}/src/offline/color-schemes/"MacTahoeLiquidKde*.colors "${pkgdir}/usr/share/color-schemes/"
+
+  # Assemble MacGoldenGate Aurorae window decorations (Light & Dark)
+  install -d "${pkgdir}/usr/share/aurorae/themes"
+  PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
+import json
+from pathlib import Path
+import window_controls
+
+src = Path("${srcdir}/src/offline/aurorae")
+dest = Path("${pkgdir}/usr/share/aurorae/themes")
+for mode in ("Light", "Dark"):
+    window_controls.assemble_aurorae(src, dest / f"MacGoldenGateLiquidKde-{mode}", mode, "MacGoldenGate")
+
+laf_root = Path("${pkgdir}/usr/share/plasma/look-and-feel")
+for mode in ("Light", "Dark"):
+    meta = laf_root / f"MacTahoeLiquidKde-{mode}/metadata.json"
+    if meta.is_file():
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        plugin = data.get("KPlugin", {})
+        for key in ("Name", "Description"):
+            if isinstance(plugin.get(key), str):
+                plugin[key] = plugin[key].replace("MacTahoe", "Golden Gate").replace("Tahoe", "Golden Gate")
+        meta.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+PYEOF
+
+  # Install Kvantum themes (Light & Dark)
+  install -d "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kde" "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark"
+  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kde."{kvconfig,svg} \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kde/"
+  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark."{kvconfig,svg} \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark/"
+
+  # Install GTK 2/3/4 themes (Light & Dark) with Golden Gate glassy window controls
+  install -d "${pkgdir}/usr/share/themes"
+  cp -a "${srcdir}/src/offline/gtk/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/themes/"
+  cp -a "${srcdir}/src/offline/gtk/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/themes/"
+  PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
+import os
+from pathlib import Path
+import theme_switch
+import window_controls
+
+theme_switch.default_wallpaper = lambda: "MacGoldenGate"
+for mode in ("Light", "Dark"):
+    window_controls.apply_gtk_controls(Path("${pkgdir}/usr/share/themes") / f"MacTahoeLiquidKde-{mode}")
+PYEOF
+
+  # Install cursors & icons
+  install -d "${pkgdir}/usr/share/icons"
+  tar --zstd -xf "${srcdir}/src/offline/cursors/MacTahoeLiquidKde-Cursors.tar.zst" -C "${pkgdir}/usr/share/icons"
+  tar --zstd -xf "${srcdir}/src/offline/icons/MacTahoeLiquidKde-Icons.tar.zst" -C "${pkgdir}/usr/share/icons"
+
+  # Install SF Pro & SF Mono fonts
+  install -d "${pkgdir}/usr/share/fonts/macos-golden-gate"
+  find "${srcdir}/src/offline/fonts" -type f \( -name "*.ttf" -o -name "*.otf" \) -exec cp -a {} "${pkgdir}/usr/share/fonts/macos-golden-gate/" \;
+
+  # Install ONLY MacGoldenGate wallpaper (Light & Dark)
+  install -d "${pkgdir}/usr/share/wallpapers"
+  cp -a "${srcdir}/src/offline/wallpapers/MacGoldenGate" "${pkgdir}/usr/share/wallpapers/"
+
+  # Install scripted KWin effects & scripts
+  install -d "${pkgdir}/usr/share/kwin/effects" "${pkgdir}/usr/share/kwin/scripts"
+  cp -a "${srcdir}/src/offline/kwin-effects/controlcenter-transition" "${pkgdir}/usr/share/kwin/effects/"
+  cp -a "${srcdir}/src/offline/kwin-effects/dock-flush" "${pkgdir}/usr/share/kwin/effects/"
+  cp -a "${srcdir}/src/offline/kwin-scripts/"* "${pkgdir}/usr/share/kwin/scripts/"
+
+  # Install sounds
+  install -d "${pkgdir}/usr/share/sounds"
+  cp -a "${srcdir}/src/offline/sounds/"* "${pkgdir}/usr/share/sounds/"
+
+  # Install runtime scripts + layout + Golden Gate defaults for mac-tahoe-theme-switch
+  install -d "${pkgdir}/usr/lib/macos-golden-gate-kde/scripts" "${pkgdir}/usr/lib/macos-golden-gate-kde/layouts" "${pkgdir}/usr/bin"
+  cp -a "${srcdir}/src/scripts/"* "${pkgdir}/usr/lib/macos-golden-gate-kde/scripts/"
+  cp -a "${srcdir}/src/offline/layouts/"* "${pkgdir}/usr/lib/macos-golden-gate-kde/layouts/"
+  cat > "${pkgdir}/usr/lib/macos-golden-gate-kde/scripts/defaults.json" <<'JSON'
+{
+  "wallpaper": "MacGoldenGate",
+  "launcher_preset": 1
+}
+JSON
+
+  # Allow theme_switch.py to resolve system-wide /usr/share/wallpapers
+  python3 - <<PYEOF
+from pathlib import Path
+p = Path("${pkgdir}/usr/lib/macos-golden-gate-kde/scripts/theme_switch.py")
+text = p.read_text(encoding="utf-8")
+old = '    base = data_home / "wallpapers"'
+new = '    base = data_home / "wallpapers"\n    if not (base / "MacGoldenGate").is_dir() and Path("/usr/share/wallpapers/MacGoldenGate").is_dir():\n        base = Path("/usr/share/wallpapers")'
+assert old in text, "Expected wallpaper base line not found"
+p.write_text(text.replace(old, new, 1), encoding="utf-8")
+PYEOF
+
+  cat > "${pkgdir}/usr/bin/mac-tahoe-theme-switch" <<'SH'
+#!/bin/sh
+exec python3 /usr/lib/macos-golden-gate-kde/scripts/theme_switch.py "$@"
+SH
+  chmod 755 "${pkgdir}/usr/bin/mac-tahoe-theme-switch"
+}

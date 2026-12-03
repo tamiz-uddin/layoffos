@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install Layoff OS
+GenericName=System Installer
+Comment=Install Layoff OS to this computer
+Exec=pkexec /usr/bin/calamares
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupNotify=true
+Keywords=install;layoffos;calamares;

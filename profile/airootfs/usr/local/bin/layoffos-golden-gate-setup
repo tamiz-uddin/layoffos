@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# First-login setup for macOS 27 Golden Gate Liquid Glass desktop on Layoff OS
+set -u
+
+MARKER="${XDG_CONFIG_HOME:-$HOME/.config}/layoffos-golden-gate-applied"
+[ -f "$MARKER" ] && exit 0
+
+# Wait for PlasmaShell DBus interface to become ready
+for _ in $(seq 1 30); do
+    if qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "1+1" >/dev/null 2>&1; then
+        break
+    fi
+    sleep 1
+done
+
+# Apply the macOS 27 Golden Gate top menu bar + Control Center + Dock layout
+LAYOUT_JS="/usr/lib/macos-golden-gate-kde/layouts/mac-tahoe.js"
+if [ -f "$LAYOUT_JS" ]; then
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$LAYOUT_JS")" >/dev/null 2>&1 || true
+fi
+
+# Enable applets-only floating on the top bar & apply Golden Gate Dark theme
+kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 2" --key floatingApplets 1 >/dev/null 2>&1 || true
+mac-tahoe-theme-switch dark >/dev/null 2>&1 || true
+qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+
+mkdir -p "$(dirname "$MARKER")"
+touch "$MARKER"
