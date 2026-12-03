@@ -205,7 +205,7 @@ class GlassWindow(QWidget):
         dark = bool(self._state["dark"])
         reduce_t = bool(self._state["reduce_transparency"])
         op = int(self._state["opacity"])
-        alpha = 252 if reduce_t else int(172 + (op / 100.0) * 70)
+        alpha = 252 if reduce_t else int(125 + (op / 100.0) * 70)
 
         grad = QLinearGradient(0, rect.top(), 0, rect.bottom())
         if dark:

@@ -1,0 +1,6 @@
+[Unit]
+Description=Sync Layoff OS Kvantum and GTK themes with KDE ColorScheme
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/layoffos-theme-sync

@@ -33,6 +33,7 @@ makedepends=(
   'qt6-wayland'
   'qt6-svg'
   'kconfig'
+  'kcolorscheme'
   'kconfigwidgets'
   'kcoreaddons'
   'kcrash'
@@ -100,6 +101,20 @@ if ms.is_file():
             1,
         )
         ms.write_text(src, encoding="utf-8")
+
+# Silence C++ compiler warnings in acrylic-glass
+cm_h = Path("src/offline/kwin-effects/acrylic-glass/src/componentmaterials.h")
+if cm_h.is_file():
+    t = cm_h.read_text(encoding="utf-8")
+    cm_h.write_text(t.replace("for (const QString stop :", "for (const QString &stop :"), encoding="utf-8")
+
+eff_cpp = Path("src/offline/kwin-effects/acrylic-glass/src/effect.cpp")
+if eff_cpp.is_file():
+    t = eff_cpp.read_text(encoding="utf-8")
+    eff_cpp.write_text(
+        t.replace("void BlurEffect::reconfigure(ReconfigureFlags flags)", "void BlurEffect::reconfigure(ReconfigureFlags /*flags*/)"),
+        encoding="utf-8",
+    )
 PYEOF
 }
 
@@ -287,9 +302,16 @@ for kv in Path("${pkgdir}/usr/share/Kvantum").rglob("*.kvconfig"):
     txt = re.sub(r'^translucent_windows=.*$', 'translucent_windows=true', txt, flags=re.M)
     txt = re.sub(r'^blurring=.*$', 'blurring=true', txt, flags=re.M)
     txt = re.sub(r'^blur_translucent=.*$', 'blur_translucent=true', txt, flags=re.M)
-    txt = re.sub(r'^reduce_window_opacity=.*$', 'reduce_window_opacity=12', txt, flags=re.M)
-    txt = re.sub(r'^reduce_menu_opacity=.*$', 'reduce_menu_opacity=10', txt, flags=re.M)
+    txt = re.sub(r'^reduce_window_opacity=.*$', 'reduce_window_opacity=28', txt, flags=re.M)
+    txt = re.sub(r'^reduce_menu_opacity=.*$', 'reduce_menu_opacity=22', txt, flags=re.M)
     txt = re.sub(r'^opaque=.*$', 'opaque=', txt, flags=re.M)
+    if "Dark" not in kv.name:
+        txt = re.sub(
+            r'(\[Tab\][^\[]*)',
+            lambda m: m.group(1).rstrip() + "\ntext.toggle.color=#1d1d1f\ntext.toggle.inactive.color=#555555\n\n",
+            txt,
+            count=1,
+        )
     kv.write_text(txt, encoding="utf-8")
 PYEOF
 

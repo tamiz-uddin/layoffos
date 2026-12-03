@@ -83,37 +83,35 @@ def apply_glass_settings(
     _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "GlassOpacity", str(op))
     _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "ReduceTransparency", "true" if red else "false")
 
-    # Interpolate Golden Gate shader parameters from Clear (0) -> Frosted (65) -> Tinted (100)
+    # Interpolate Golden Gate fluid glass parameters from Clear (0) -> Frosted (65) -> Tinted (100)
     t = op / 100.0
-    blur_base = round(4.5 + t * 5.0, 2)
-    rgb_drift = round(max(0.5, 3.2 - t * 2.0), 2)
-    refract = round(34.0 - t * 16.0, 1)
+    blur_base = round(4.0 + t * 4.0, 2)
+    rgb_drift = round(max(1.2, 4.0 - t * 2.0), 2)
+    refract = round(60.0 - t * 20.0, 1)
 
     mats = _read_kwin_materials(kwinrc)
     defaults = {
-        "general": (36, 34, 6.5),
-        "apps": (74, 80, 7.5),
-        "control-center": (62, 66, 8.5),
-        "dock": (76, 80, 7.0),
-        "finder": (60, 64, 7.5),
-        "menus": (56, 72, 8.0),
-        "panel": (72, 76, 8.0),
-        "popups": (48, 54, 8.5),
-        "search": (64, 70, 8.5),
+        "general": (28, 28, 5.0),
+        "apps": (84, 94, 6.0),
+        "control-center": (80, 90, 4.5),
+        "dock": (98, 98, 4.5),
+        "finder": (65, 65, 5.0),
+        "menus": (48, 96, 4.0),
+        "panel": (98, 98, 5.0),
+        "popups": (38, 48, 6.0),
+        "search": (96, 96, 5.0),
     }
     for comp, (l_mid, d_mid, comp_blur) in defaults.items():
         entry = mats.get(comp, {})
         if not isinstance(entry, dict):
             entry = {}
-        # Scale transparency cleanly around each component's Golden Gate baseline
-        l_val = 98 if red else int(max(18, min(96, l_mid + (t - 0.65) * 48)))
-        d_val = 98 if red else int(max(18, min(96, d_mid + (t - 0.65) * 48)))
+        l_val = 99 if red else int(max(18, min(98, l_mid + (t - 0.65) * 40)))
+        d_val = 99 if red else int(max(18, min(98, d_mid + (t - 0.65) * 40)))
         entry.update({
             "BlurCoverage": 1,
             "BlurDecorations": True,
-            "BlurStrength": round(comp_blur + (t - 0.65) * 2.5, 2),
-            "HighlightStrength": 0.16,
-            "RefractionWidth": refract,
+            "BlurStrength": round(comp_blur + (t - 0.65) * 2.0, 2),
+            "HighlightStrength": 0.14,
             "RgbDriftStrength": 0.0 if comp == "control-center" else rgb_drift,
             "SurfaceTransparencyLight": l_val,
             "SurfaceTransparencyDark": d_val,

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Layoff OS — Automatically sync Kvantum & GTK3/4 themes when KDE ColorScheme changes."""
+from __future__ import annotations
+
+import configparser
+import os
+from pathlib import Path
+
+
+def _cfg_dir() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+
+
+def _sync() -> None:
+    cfg = _cfg_dir()
+    kdeglobals = cfg / "kdeglobals"
+    if not kdeglobals.is_file():
+        return
+
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.optionxform = str
+    cp.read(kdeglobals, encoding="utf-8")
+    scheme = cp.get("General", "ColorScheme", fallback="MacTahoeLiquidKdeDark")
+    dark = "dark" in scheme.lower()
+
+    # 1. Sync Kvantum
+    kv_path = cfg / "Kvantum" / "kvantum.kvconfig"
+    kv_path.parent.mkdir(parents=True, exist_ok=True)
+    kv = configparser.ConfigParser(interpolation=None)
+    kv.optionxform = str
+    if kv_path.is_file():
+        kv.read(kv_path, encoding="utf-8")
+    if not kv.has_section("General"):
+        kv.add_section("General")
+    if not kv.has_section("Applications"):
+        kv.add_section("Applications")
+
+    target_kv = "mac-tahoe-liquid-kdeDark" if dark else "mac-tahoe-liquid-kde"
+    target_finder = "mac-tahoe-liquid-kdeFinderDark" if dark else "mac-tahoe-liquid-kdeFinder"
+    if kv.get("General", "theme", fallback="") != target_kv or kv.get("Applications", target_finder, fallback="") != "dolphin":
+        kv.set("General", "theme", target_kv)
+        for old_k in ("mac-tahoe-liquid-kdeFinder", "mac-tahoe-liquid-kdeFinderDark"):
+            if kv.has_option("Applications", old_k):
+                kv.remove_option("Applications", old_k)
+        kv.set("Applications", target_finder, "dolphin")
+        with kv_path.open("w", encoding="utf-8") as fh:
+            kv.write(fh, space_around_delimiters=False)
+
+    # 2. Sync GTK 3 & GTK 4
+    gtk_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde-Light"
+    icon_theme = "MacTahoeLiquidKde-Icons-Regular-Dark" if dark else "MacTahoeLiquidKde-Icons"
+    cursor_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde"
+    prefer_dark = "1" if dark else "0"
+
+    for sub in ("gtk-3.0", "gtk-4.0"):
+        ini = cfg / sub / "settings.ini"
+        ini.parent.mkdir(parents=True, exist_ok=True)
+        g = configparser.ConfigParser(interpolation=None)
+        g.optionxform = str
+        if ini.is_file():
+            g.read(ini, encoding="utf-8")
+        if not g.has_section("Settings"):
+            g.add_section("Settings")
+        g.set("Settings", "gtk-theme-name", gtk_theme)
+        g.set("Settings", "gtk-icon-theme-name", icon_theme)
+        g.set("Settings", "gtk-cursor-theme-name", cursor_theme)
+        g.set("Settings", "gtk-application-prefer-dark-theme", prefer_dark)
+        with ini.open("w", encoding="utf-8") as fh:
+            g.write(fh, space_around_delimiters=False)
+
+    # 3. Sync Plasma theme & KWin Aurorae decoration
+    import subprocess
+    plasma_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde-Light"
+    aurorae_theme = "__aurorae__svg__MacGoldenGateLiquidKde-Dark" if dark else "__aurorae__svg__MacGoldenGateLiquidKde-Light"
+
+    plasmarc = cfg / "plasmarc"
+    pm = configparser.ConfigParser(interpolation=None)
+    pm.optionxform = str
+    if plasmarc.is_file():
+        pm.read(plasmarc, encoding="utf-8")
+    if pm.get("Theme", "name", fallback="") != plasma_theme:
+        if not pm.has_section("Theme"):
+            pm.add_section("Theme")
+        pm.set("Theme", "name", plasma_theme)
+        with plasmarc.open("w", encoding="utf-8") as fh:
+            pm.write(fh, space_around_delimiters=False)
+
+    kwinrc = cfg / "kwinrc"
+    kw = configparser.ConfigParser(interpolation=None)
+    kw.optionxform = str
+    if kwinrc.is_file():
+        kw.read(kwinrc, encoding="utf-8")
+    if kw.get("org.kde.kdecoration2", "theme", fallback="") != aurorae_theme:
+        if not kw.has_section("org.kde.kdecoration2"):
+            kw.add_section("org.kde.kdecoration2")
+        kw.set("org.kde.kdecoration2", "library", "org.kde.kwin.aurorae.v2")
+        kw.set("org.kde.kdecoration2", "theme", aurorae_theme)
+        with kwinrc.open("w", encoding="utf-8") as fh:
+            kw.write(fh, space_around_delimiters=False)
+        subprocess.run(
+            ["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+
+
+if __name__ == "__main__":
+    _sync()
