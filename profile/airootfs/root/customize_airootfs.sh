@@ -68,6 +68,22 @@ p.write_text(json.dumps(d, indent=2) + "\n")
 ' 2>/dev/null || true
 fi
 
+# Remove unwanted KDE bloat packages & clutter .desktop entries from App Launcher
+pacman -Rdd --noconfirm plasma-welcome kup krdp drkonqi 2>/dev/null || true
+rm -f /usr/share/applications/org.kde.plasma-welcome.desktop \
+      /usr/share/applications/assistant.desktop \
+      /usr/share/applications/designer.desktop \
+      /usr/share/applications/linguist.desktop \
+      /usr/share/applications/qdbusviewer.desktop \
+      /usr/share/applications/bssh.desktop \
+      /usr/share/applications/bvnc.desktop \
+      /usr/share/applications/avahi-discover.desktop \
+      /usr/share/applications/lstopo.desktop \
+      /usr/share/applications/qv4l2.desktop \
+      /usr/share/applications/qvidcap.desktop \
+      /etc/xdg/autostart/org.kde.discover.notifier.desktop \
+      /etc/xdg/autostart/kup-daemon.desktop
+
 # Services for the live session (and, via unpackfs, the installed system)
 systemctl set-default graphical.target
 systemctl enable sddm.service
