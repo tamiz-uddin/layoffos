@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Layoff OS Focus Modes GUI."""
+import subprocess
+import sys
+
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget
+
+MODES = [
+    ("normal", "Normal Mode — Balanced Golden Gate experience"),
+    ("deepwork", "Deep Work — Do Not Disturb + distraction-free focus"),
+    ("presentation", "Presentation — Hide desktop widgets & mute popups"),
+    ("chill", "Chill Mode — Warm Night Shift & relaxed notifications"),
+]
+
+
+class ModesWindow(QWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("Focus Modes — Layoff OS")
+        self.setFixedSize(420, 290)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(10)
+
+        title = QLabel("OS Focus & Mood Modes")
+        title.setFont(QFont("SF Pro Text", 16, QFont.Weight.Bold))
+        layout.addWidget(title)
+
+        for key, label in MODES:
+            btn = QPushButton(label)
+            btn.setMinimumHeight(42)
+            btn.clicked.connect(lambda _checked=False, k=key: subprocess.Popen(["/usr/local/bin/layoffos-mode", k]))
+            layout.addWidget(btn)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    win = ModesWindow()
+    win.show()
+    raise SystemExit(app.exec())

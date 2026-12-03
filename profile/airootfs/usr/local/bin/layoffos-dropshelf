@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Layoff OS DropShelf — Floating Glass Drag & Drop Staging Shelf."""
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QMimeData, Qt, QUrl
+from PyQt6.QtGui import QDrag, QFont
+from PyQt6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+class DraggableList(QListWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setAcceptDrops(True)
+        self.setDragEnabled(True)
+        self.setDefaultDropAction(Qt.DropAction.CopyAction)
+
+    def dragEnterEvent(self, event) -> None:
+        if event.mimeData().hasUrls() or event.mimeData().hasText():
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:
+        event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:
+        md = event.mimeData()
+        if md.hasUrls():
+            for url in md.urls():
+                item = QListWidgetItem(Path(url.toLocalFile()).name or url.toString())
+                item.setData(Qt.ItemDataRole.UserRole, ("url", url.toString()))
+                self.addItem(item)
+        elif md.hasText():
+            text = md.text().strip()
+            if text:
+                item = QListWidgetItem(text[:48])
+                item.setData(Qt.ItemDataRole.UserRole, ("text", text))
+                self.addItem(item)
+        event.acceptProposedAction()
+
+    def startDrag(self, _actions) -> None:
+        item = self.currentItem()
+        if not item:
+            return
+        kind, payload = item.data(Qt.ItemDataRole.UserRole)
+        mime = QMimeData()
+        if kind == "url":
+            mime.setUrls([QUrl(payload)])
+        else:
+            mime.setText(payload)
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        drag.exec(Qt.DropAction.CopyAction)
+
+
+class DropShelfWindow(QWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("DropShelf — Layoff OS")
+        self.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        self.resize(260, 360)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        title = QLabel("DropShelf · Drag & Drop")
+        title.setFont(QFont("SF Pro Text", 12, QFont.Weight.Bold))
+        layout.addWidget(title)
+
+        self.list = DraggableList()
+        self.list.setStyleSheet("QListWidget { border-radius: 10px; padding: 6px; }")
+        layout.addWidget(self.list)
+
+        row = QHBoxLayout()
+        btn_clear = QPushButton("Clear")
+        btn_clear.clicked.connect(self.list.clear)
+        btn_close = QPushButton("Hide")
+        btn_close.clicked.connect(self.close)
+        row.addWidget(btn_clear)
+        row.addWidget(btn_close)
+        layout.addLayout(row)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    win = DropShelfWindow()
+    screen = app.primaryScreen().availableGeometry()
+    win.move(screen.right() - win.width() - 18, screen.center().y() - win.height() // 2)
+    win.show()
+    raise SystemExit(app.exec())

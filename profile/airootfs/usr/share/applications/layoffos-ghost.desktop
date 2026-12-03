@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ghost Mode
+GenericName=Zero-Trace Privacy Session
+Comment=Toggle zero-trace privacy session (pauses tracking and wipes history on exit)
+Exec=/usr/local/bin/layoffos-ghost
+Icon=view-private
+Terminal=false
+Categories=System;Utility;

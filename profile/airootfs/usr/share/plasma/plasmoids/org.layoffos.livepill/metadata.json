@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Tamiz Uddin",
+                "Website": "https://tamiz.pro"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Dynamic Island-style Live Glass Pill for Layoff OS top bar",
+        "EnabledByDefault": true,
+        "Icon": "media-playback-start",
+        "Id": "org.layoffos.livepill",
+        "License": "GPL-3.0-or-later",
+        "Name": "Layoff OS Live Glass Pill",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

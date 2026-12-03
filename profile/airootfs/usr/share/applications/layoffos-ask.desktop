@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ask Layoff OS
+GenericName=Natural Language Command Bar
+Comment=Run natural-language OS actions (dark mode, kill port, focus modes, math)
+Exec=/usr/local/bin/layoffos-ask
+Icon=system-search
+Terminal=false
+Categories=Utility;System;

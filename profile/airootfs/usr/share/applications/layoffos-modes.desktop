@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OS Focus Modes
+GenericName=Workspace Mood Switcher
+Comment=Switch between Normal, Deep Work, Presentation, and Chill OS modes
+Exec=/usr/local/bin/layoffos-modes
+Icon=preferences-desktop-display
+Terminal=false
+Categories=System;Settings;

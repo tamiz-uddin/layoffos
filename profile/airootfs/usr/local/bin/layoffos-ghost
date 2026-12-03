@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Layoff OS Ghost Mode — Zero-Trace Privacy Session toggle
+set -u
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/layoffos"
+MARKER="$STATE_DIR/ghost-active"
+mkdir -p "$STATE_DIR"
+
+if [ -f "$MARKER" ]; then
+    # Turn OFF Ghost Mode & wipe session traces
+    qdbus6 org.kde.klipper /klipper clearClipboardHistory >/dev/null 2>&1 || true
+    rm -f "$HOME/.local/share/recently-used.xbel"
+    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
+    kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled true
+    rm -f "$MARKER"
+    notify-send "Layoff OS · Ghost Mode OFF" "Session traces cleared and normal logging restored." 2>/dev/null || true
+else
+    # Turn ON Ghost Mode
+    qdbus6 org.kde.klipper /klipper clearClipboardHistory >/dev/null 2>&1 || true
+    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
+    kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled false
+    touch "$MARKER"
+    notify-send "Layoff OS · Ghost Mode ON" "Recent files, activity scoring, and notifications paused." 2>/dev/null || true
+    if command -v firefox >/dev/null 2>&1; then
+        nohup firefox --private-window >/dev/null 2>&1 &
+    fi
+fi

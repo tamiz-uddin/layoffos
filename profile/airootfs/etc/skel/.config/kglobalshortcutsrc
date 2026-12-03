@@ -18,3 +18,12 @@ _launch=Meta+Space\tAlt+Space\tSearch
 [services][org.kde.spectacle.desktop]
 EntireDesktopScreenShot=Meta+Shift+3\tPrint
 RectangularRegionScreenShot=Meta+Shift+4\tMeta+Shift+Print
+
+[services][layoffos-ask.desktop]
+_launch=Meta+Shift+Space
+
+[services][layoffos-dropshelf.desktop]
+_launch=Meta+Shift+Y
+
+[services][layoffos-ghost.desktop]
+_launch=Meta+Shift+G

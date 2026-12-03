@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Layoff OS Focus Modes: normal | deepwork | presentation | chill
+set -u
+
+MODE="${1:-normal}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/layoffos"
+mkdir -p "$STATE_DIR"
+echo "$MODE" > "$STATE_DIR/mode"
+
+case "$MODE" in
+    deepwork)
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
+        kwriteconfig6 --file kwinrc --group NightColor --key Active false
+        qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+        notify-send "Layoff OS · Deep Work" "Do Not Disturb enabled. Focus mode active." 2>/dev/null || true
+        ;;
+    presentation)
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
+        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+            var ds = desktops();
+            for (var i = 0; i < ds.length; i++) {
+                var ws = ds[i].widgets();
+                for (var j = 0; j < ws.length; j++) {
+                    if (ws[j].type.indexOf("com.jaxparrow07.macoswidgets.") === 0) {
+                        ws[j].visible = false;
+                    }
+                }
+            }
+        ' >/dev/null 2>&1 || true
+        ;;
+    chill)
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
+        kwriteconfig6 --file kwinrc --group NightColor --key Active true
+        kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 3600
+        qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+        notify-send "Layoff OS · Chill Mode" "Warm screen tone & relaxed notifications active." 2>/dev/null || true
+        ;;
+    normal|*)
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
+        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+            var ds = desktops();
+            for (var i = 0; i < ds.length; i++) {
+                var ws = ds[i].widgets();
+                for (var j = 0; j < ws.length; j++) {
+                    if (ws[j].type.indexOf("com.jaxparrow07.macoswidgets.") === 0) {
+                        ws[j].visible = true;
+                    }
+                }
+            }
+        ' >/dev/null 2>&1 || true
+        qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+        notify-send "Layoff OS · Normal Mode" "Standard desktop behavior restored." 2>/dev/null || true
+        ;;
+esac

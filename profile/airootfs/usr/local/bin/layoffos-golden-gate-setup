@@ -64,6 +64,20 @@ qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
     }
 ' || true
 
+# Add Live Glass Pill capsule to the top bar if available
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+    if (knownWidgetTypes.includes("org.layoffos.livepill")) {
+        var ps = panels();
+        for (var i = 0; i < ps.length; i++) {
+            if (ps[i].location === "top") {
+                ps[i].addWidget("org.layoffos.livepill");
+                ps[i].addWidget("org.kde.plasma.panelspacer");
+                break;
+            }
+        }
+    }
+' || true
+
 # Enable applets-only floating on the top bar & apply Golden Gate Light theme
 kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 2" --key floatingApplets 1 || true
 mac-tahoe-theme-switch light || true
