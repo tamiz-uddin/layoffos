@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Tamiz Uddin",
+                "Website": "https://tamiz.pro"
+            }
+        ],
+        "Description": "Animated dark Golden Gate Liquid Glass wallpaper with subtle stars and paper aeroplane",
+        "Id": "org.layoffos.wallpaper",
+        "License": "GPL-3.0-or-later",
+        "Name": "Layoff OS Living Glass"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

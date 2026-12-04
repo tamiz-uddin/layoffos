@@ -161,8 +161,8 @@ def _sync() -> None:
         var ds = desktops();
         for (var i = 0; i < ds.length; i++) {{
             var d = ds[i];
-            if (d.wallpaperPlugin === "org.kde.image") {{
-                d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+            if (d.wallpaperPlugin === "org.kde.image" || d.wallpaperPlugin === "org.layoffos.wallpaper") {{
+                d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];
                 var cur = String(d.readConfig("Image", ""));
                 if (cur === "" || cur.indexOf("MacGoldenGate") !== -1) {{
                     if (cur !== "{wp_img}") {{

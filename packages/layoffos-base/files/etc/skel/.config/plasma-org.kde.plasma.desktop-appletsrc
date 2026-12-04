@@ -4,10 +4,15 @@ immutability=1
 lastScreen=0
 location=0
 plugin=org.kde.plasma.folder
-wallpaperplugin=org.kde.image
+wallpaperplugin=org.layoffos.wallpaper
 
 [Containments][1][Wallpaper][org.kde.image][General]
 Image=file:///usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg
+
+[Containments][1][Wallpaper][org.layoffos.wallpaper][General]
+EnableAnimations=true
+Image=file:///usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg
+ShowPaperPlane=true
 
 [Containments][2]
 formfactor=2

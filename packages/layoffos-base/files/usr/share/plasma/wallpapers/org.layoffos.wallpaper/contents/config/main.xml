@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="Image" type="String">
+      <label>Base wallpaper image path</label>
+      <default>file:///usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg</default>
+    </entry>
+    <entry name="EnableAnimations" type="Bool">
+      <label>Enable live glass shimmer and stars</label>
+      <default>true</default>
+    </entry>
+    <entry name="ShowPaperPlane" type="Bool">
+      <label>Show periodic paper aeroplane</label>
+      <default>true</default>
+    </entry>
+  </group>
+</kcfg>

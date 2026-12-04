@@ -232,7 +232,10 @@ if (SUNSET)
     jokes[2] = "Saving your work. Unlike your old boss...";
     jokes[3] = "Turning off the lights. Literally...";
     jokes[4] = "Leaving the building quietly...";
-    JOKE_COUNT = 5;
+    jokes[5] = "Ignoring one last 'quick ping'...";
+    jokes[6] = "Deleting the corporate VPN profile...";
+    jokes[7] = "See you tomorrow (no 9 AM stand-up)...";
+    JOKE_COUNT = 8;
   }
 else
   {
@@ -250,7 +253,11 @@ else
     jokes[11] = "Calibrating coffee-to-code ratio...";
     jokes[12] = "Synergising nothing. Leveraging naps...";
     jokes[13] = "Piping the KPI dashboard to /dev/null...";
-    JOKE_COUNT = 14;
+    jokes[14] = "Revoking HR's sudo privileges...";
+    jokes[15] = "Compiling excuses at -O3...";
+    jokes[16] = "Turning Monday into a weekend...";
+    jokes[17] = "Putting sunglasses on the bootloader...";
+    JOKE_COUNT = 18;
   }
 
 FONT = "Inter " + Math.Int(19 * UI);
@@ -362,9 +369,10 @@ fun update_sky(t)
     local.sun_y = SUN_LOW_Y + (SUN_HIGH_Y - SUN_LOW_Y) * daylight;
     sun.sprite.SetX(Math.Int(sx(SUN_X) - sun.image.GetWidth() / 2));
     sun.sprite.SetY(Math.Int(sy(sun_y) - sun.image.GetHeight() / 2));
-    # Reflection appears once the sun clears the horizon
+    # Reflection appears once the sun clears the horizon and shimmers on water
     local.above = Math.Clamp((HORIZON_Y + 60 - sun_y) / 160, 0, 1);
-    glint.sprite.SetOpacity(above * (0.75 + 0.15 * Math.Sin(t * 0.09)));
+    glint.sprite.SetX(Math.Int(sx(SUN_X) - glint.image.GetWidth() / 2 + Math.Sin(t * 0.08) * 6 * SC));
+    glint.sprite.SetOpacity(above * (0.72 + 0.18 * Math.Sin(t * 0.09)));
 
     for (i = 0; i < STAR_COUNT; i++)
       {

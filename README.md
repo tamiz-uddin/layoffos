@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/images/desktop.jpg" alt="Layoff OS desktop: Golden Gate Dark with the menu bar, widgets and the Dock" width="900">
+  <img src="docs/images/banner.jpg" alt="Layoff OS: Golden Gate Liquid Glass dark banner with the sunglasses mascot" width="900">
 </p>
 
 <h1 align="center">Layoff OS</h1>
 
 <p align="center">
   <strong>Arch Linux with a Golden Gate Liquid Glass desktop.</strong><br>
-  KDE Plasma 6 on Wayland, dark only, a graphical installer, and updates through pacman.
+  KDE Plasma 6 on Wayland, dark only, animated living wallpaper &amp; boot splash, a graphical installer, and updates through pacman.
 </p>
 
 <p align="center">
@@ -43,7 +43,8 @@
 | **Boot splash** | The Golden Gate at dawn: the sun rises with boot progress and sets on shutdown. |
 
 <p align="center">
-  <img src="docs/images/boot-splash.jpg" alt="Layoff OS boot splash: the Golden Gate Bridge at dawn with the logo" width="720">
+  <img src="docs/images/desktop.jpg" alt="Layoff OS desktop: Golden Gate Dark with the menu bar, widgets and the Dock" width="820"><br><br>
+  <img src="docs/images/boot-splash.jpg" alt="Layoff OS boot splash: the Golden Gate Bridge at dawn with the mascot" width="720">
 </p>
 
 ---
