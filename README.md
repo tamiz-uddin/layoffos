@@ -141,4 +141,12 @@ Calamares copies the live image, then turns it into a normal Arch install:
 
 Branding that overrides package-owned files (`os-release`, Breeze → Fluid Glass themes, launcher clean-up) lives in `/usr/lib/layoffos/apply-branding` and is re-applied after relevant upgrades by `/etc/pacman.d/hooks/layoffos-branding.hook`.
 
+## Boot splash
+
+`layoffos-splash` (Plymouth `script` theme) shows the Golden Gate at dawn: the sun rises behind the bridge with boot progress (and sets on shutdown/reboot), stars fade, the logo drops in and hops, a pink-slip paper aeroplane loops across the sky, and joke status lines are typed out on the water. It also handles LUKS password prompts, questions and fsck messages.
+
+- Script: `profile/airootfs/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script`
+- Artwork is generated, not hand-drawn: edit and rerun `python3 scripts/splash/make-assets.py` (needs Pillow).
+- Preview without rebooting, in an **unprivileged** container (a `--privileged` one can reach the host's `/dev/dri` and `/dev/fb0`): install `plymouth gtk3 xorg-server-xvfb`, start `Xvfb :9`, then run `plymouthd --no-daemon --kernel-command-line="splash plymouth.graphical" --tty=$(tty)` under `script` with `DISPLAY=:9`, and `plymouth --show-splash`. Add `--mode=shutdown` to see the sunset.
+
 Apple's SF fonts are not shipped. `/etc/fonts/conf.d/60-layoffos-font-aliases.conf` maps SF Pro / SF Mono requests from the upstream theme to Inter and JetBrains Mono.
