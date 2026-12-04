@@ -12,6 +12,7 @@ if [ -f "$MARKER" ]; then
     rm -f "$HOME/.local/share/recently-used.xbel"
     kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
     kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled true
+    systemctl --user try-restart plasma-kactivitymanagerd.service >/dev/null 2>&1 || true
     rm -f "$MARKER"
     notify-send "Layoff OS · Ghost Mode OFF" "Session traces cleared and normal logging restored." 2>/dev/null || true
 else
@@ -19,6 +20,7 @@ else
     qdbus6 org.kde.klipper /klipper clearClipboardHistory >/dev/null 2>&1 || true
     kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
     kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled false
+    systemctl --user try-restart plasma-kactivitymanagerd.service >/dev/null 2>&1 || true
     touch "$MARKER"
     notify-send "Layoff OS · Ghost Mode ON" "Recent files, activity scoring, and notifications paused." 2>/dev/null || true
     if command -v firefox >/dev/null 2>&1; then

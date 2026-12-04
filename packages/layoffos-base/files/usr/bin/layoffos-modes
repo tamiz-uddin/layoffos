@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from PyQt6.QtCore import QFileSystemWatcher
 from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
@@ -18,17 +19,21 @@ MODES = [
 ]
 
 
+def _state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")) / "layoffos"
+
+
 def _current_mode() -> str:
-    state_dir = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")) / "layoffos"
     try:
-        return (state_dir / "mode").read_text(encoding="utf-8").strip() or "normal"
+        val = (_state_dir() / "mode").read_text(encoding="utf-8").strip()
+        return val if val in {k for k, _ in MODES} else "normal"
     except OSError:
         return "normal"
 
 
 class ModesWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("Focus Modes — Layoff OS", 450, 350)
+        super().__init__("Focus Modes — Layoff OS", 460, 380)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 18)
@@ -48,11 +53,21 @@ class ModesWindow(GlassWindow):
             self.buttons[key] = btn
         layout.addWidget(card)
 
-        self.status = QLabel("")
+        self.status = QLabel("Tip: Switch modes anytime from LivePill or Ask Layoff (Meta+Shift+Space)")
         self.status.setObjectName("SubtitleLabel")
+        self.status.setWordWrap(True)
         layout.addWidget(self.status)
 
         self._highlight(self._active)
+
+        state_dir = _state_dir()
+        state_dir.mkdir(parents=True, exist_ok=True)
+        self._watcher = QFileSystemWatcher([str(state_dir)], self)
+        self._watcher.directoryChanged.connect(lambda _p: self._highlight(_current_mode()))
+        mode_file = state_dir / "mode"
+        if mode_file.is_file():
+            self._watcher.addPath(str(mode_file))
+            self._watcher.fileChanged.connect(lambda _p: self._highlight(_current_mode()))
 
     def _highlight(self, active_key: str) -> None:
         self._active = active_key

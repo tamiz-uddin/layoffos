@@ -61,6 +61,7 @@ def _read_state() -> dict[str, object]:
         "opacity": cp_g.getint("MacTahoeLiquidKde", "GlassOpacity", fallback=65),
         "reduce_transparency": cp_g.getboolean("MacTahoeLiquidKde", "ReduceTransparency", fallback=False),
         "corner_radius": cp_w.getint("Round-Corners", "Size", fallback=22),
+        "minimal_menu_icons": cp_g.getboolean("MacTahoeLiquidKde", "MinimalMenuIcons", fallback=True),
     }
 
 
@@ -69,12 +70,14 @@ def apply_glass_settings(
     opacity: int | None = None,
     reduce_transparency: bool | None = None,
     corner_radius: int | None = None,
+    minimal_menu_icons: bool | None = None,
     reconfigure: bool = True,
 ) -> dict[str, object]:
     cur = _read_state()
     op = max(0, min(100, int(cur["opacity"] if opacity is None else opacity)))
     red = bool(cur["reduce_transparency"] if reduce_transparency is None else reduce_transparency)
     rad = int(cur["corner_radius"] if corner_radius is None else corner_radius)
+    min_icons = bool(cur["minimal_menu_icons"] if minimal_menu_icons is None else minimal_menu_icons)
 
     cfg = _config_dir()
     kdeglobals = cfg / "kdeglobals"
@@ -82,6 +85,7 @@ def apply_glass_settings(
 
     _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "GlassOpacity", str(op))
     _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "ReduceTransparency", "true" if red else "false")
+    _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "MinimalMenuIcons", "true" if min_icons else "false")
 
     # Interpolate Golden Gate fluid glass parameters from Clear (0) -> Frosted (65) -> Tinted (100).
     # NOTE: In Effect-liquidglass, SurfaceTransparencyLight/Dark is light *transmission* (0..100):
@@ -139,7 +143,12 @@ def apply_glass_settings(
             stderr=subprocess.DEVNULL,
             check=False,
         )
-    return {"opacity": op, "reduce_transparency": red, "corner_radius": rad}
+    return {
+        "opacity": op,
+        "reduce_transparency": red,
+        "corner_radius": rad,
+        "minimal_menu_icons": min_icons,
+    }
 
 
 def _launch_gui() -> int:
@@ -148,7 +157,7 @@ def _launch_gui() -> int:
     from glass_ui import GlassWindow, make_glass_card, make_header
 
     app = QApplication(sys.argv)
-    win = GlassWindow("Liquid Glass Appearance — Layoff OS", 460, 360)
+    win = GlassWindow("Liquid Glass Appearance — Layoff OS", 470, 415)
     root = QVBoxLayout(win)
     root.setContentsMargins(20, 18, 20, 18)
     root.setSpacing(12)
@@ -184,6 +193,10 @@ def _launch_gui() -> int:
     reduce_cb = QCheckBox("Reduce Transparency (Solid High-Contrast Surfaces)")
     reduce_cb.setChecked(bool(state["reduce_transparency"]))
     cl.addWidget(reduce_cb)
+
+    menu_icons_cb = QCheckBox("Minimal Menu Icons (Cleaner macOS-style Menus)")
+    menu_icons_cb.setChecked(bool(state["minimal_menu_icons"]))
+    cl.addWidget(menu_icons_cb)
     root.addWidget(card)
 
     rcard, rl = make_glass_card()
@@ -209,6 +222,23 @@ def _launch_gui() -> int:
         _update_button_highlights(slider.value(), current_radius)
         win.refresh_glass()
 
+    def _reset_defaults() -> None:
+        nonlocal current_radius
+        current_radius = 22
+        slider.blockSignals(True)
+        reduce_cb.blockSignals(True)
+        menu_icons_cb.blockSignals(True)
+        slider.setValue(65)
+        val_lbl.setText("65%")
+        reduce_cb.setChecked(False)
+        menu_icons_cb.setChecked(True)
+        slider.blockSignals(False)
+        reduce_cb.blockSignals(False)
+        menu_icons_cb.blockSignals(False)
+        apply_glass_settings(opacity=65, reduce_transparency=False, corner_radius=22, minimal_menu_icons=True)
+        _update_button_highlights(65, 22)
+        win.refresh_glass()
+
     for label, rad in (("Compact (14px)", 14), ("Golden Gate (22px)", 22), ("Tahoe (24px)", 24)):
         rb = QPushButton(label)
         rb.clicked.connect(lambda _c=False, r=rad: _set_radius(r))
@@ -224,7 +254,11 @@ def _launch_gui() -> int:
     debounce.setInterval(90)
     debounce.timeout.connect(
         lambda: (
-            apply_glass_settings(opacity=slider.value(), reduce_transparency=reduce_cb.isChecked()),
+            apply_glass_settings(
+                opacity=slider.value(),
+                reduce_transparency=reduce_cb.isChecked(),
+                minimal_menu_icons=menu_icons_cb.isChecked(),
+            ),
             _update_button_highlights(slider.value(), current_radius),
             win.refresh_glass(),
         )
@@ -232,8 +266,14 @@ def _launch_gui() -> int:
 
     slider.valueChanged.connect(lambda v: (val_lbl.setText(f"{v}%"), debounce.start()))
     reduce_cb.toggled.connect(lambda _c: debounce.start())
+    menu_icons_cb.toggled.connect(lambda _c: debounce.start())
 
-    root.addStretch()
+    footer = QHBoxLayout()
+    btn_reset = QPushButton("Reset Defaults")
+    btn_reset.clicked.connect(_reset_defaults)
+    footer.addWidget(btn_reset)
+    footer.addStretch()
+    root.addLayout(footer)
     win.show()
     return app.exec()
 
@@ -244,12 +284,24 @@ def main() -> int:
     parser.add_argument("--preset", choices=("clear", "frosted", "tinted"), help="Apply opacity preset")
     parser.add_argument("--reduce-transparency", choices=("on", "off"), help="Toggle Reduce Transparency")
     parser.add_argument("--radius", type=int, help="Set window corner radius in px")
+    parser.add_argument("--reset", action="store_true", help="Reset to Golden Gate defaults")
     parser.add_argument("--status", action="store_true", help="Print current settings as JSON")
     parser.add_argument("--no-reconfigure", action="store_true", help="Skip KWin DBus reconfigure")
     args = parser.parse_args()
 
     if args.status:
         print(json.dumps(_read_state()))
+        return 0
+
+    if args.reset:
+        res = apply_glass_settings(
+            opacity=65,
+            reduce_transparency=False,
+            corner_radius=22,
+            minimal_menu_icons=True,
+            reconfigure=not args.no_reconfigure,
+        )
+        print(json.dumps(res))
         return 0
 
     if any(x is not None for x in (args.opacity, args.preset, args.reduce_transparency, args.radius)):

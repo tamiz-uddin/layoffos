@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Ask Layoff — Pure Liquid Glass OS command bar (Meta+Shift+Space)."""
+"""Ask Layoff — Pure Liquid Glass OS command palette & app launcher (Meta+Shift+Space)."""
+from __future__ import annotations
+
 import ast
+import configparser
+import json
 import operator
+import os
 import re
+import shlex
 import socket
 import subprocess
 import sys
+from dataclasses import dataclass
+from pathlib import Path
 
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow
@@ -22,6 +30,72 @@ _OPS = {
     ast.Pow: operator.pow,
     ast.USub: operator.neg,
 }
+
+_FIELD_CODES_RE = re.compile(r"\s+%[fFuUdDnNickvm]")
+
+
+@dataclass(frozen=True)
+class CommandEntry:
+    title: str
+    subtitle: str
+    keywords: tuple[str, ...]
+    query: str
+
+
+COMMANDS: tuple[CommandEntry, ...] = (
+    CommandEntry("Frosted Glass (65%)", "Set Liquid Glass preset to Frosted", ("frosted glass", "glass", "preset"), "frosted glass"),
+    CommandEntry("Clear Glass (25%)", "Set Liquid Glass preset to Clear", ("clear glass", "glass", "preset"), "clear glass"),
+    CommandEntry("Tinted Glass (90%)", "Set Liquid Glass preset to Tinted", ("tinted glass", "glass", "preset"), "tinted glass"),
+    CommandEntry("Reduce Transparency On", "Switch to solid high-contrast surfaces", ("reduce transparency on", "solid mode"), "reduce transparency on"),
+    CommandEntry("Reduce Transparency Off", "Re-enable translucent Liquid Glass", ("reduce transparency off",), "reduce transparency off"),
+    CommandEntry("Liquid Glass Appearance", "Open Liquid Glass controls", ("glass settings", "appearance"), "glass settings"),
+    CommandEntry("Restore Top Bar & Dock", "Self-heal panels and dock layout", ("fix dock", "restore panels", "fix top bar"), "fix dock"),
+    CommandEntry("Deep Work Mode", "Enable Do Not Disturb focus mode", ("deep work", "focus"), "deep work"),
+    CommandEntry("Presentation Mode", "Hide desktop widgets & mute popups", ("presentation", "focus"), "presentation"),
+    CommandEntry("Chill Mode", "Warm Night Shift & relaxed alerts", ("chill", "night"), "chill"),
+    CommandEntry("Normal Mode", "Restore standard desktop behavior", ("normal mode",), "normal mode"),
+    CommandEntry("Toggle Ghost Mode", "Zero-trace privacy session toggle", ("ghost", "privacy"), "ghost"),
+    CommandEntry("Open DropShelf", "Floating staging shelf for files & snippets", ("dropshelf", "drop shelf"), "dropshelf"),
+    CommandEntry("Software Update", "Check Arch & Layoff OS updates", ("update", "software update"), "update"),
+    CommandEntry("About Layoff OS", "System info & quick settings", ("about",), "about"),
+    CommandEntry("Developer Setup", "Install optional toolchains via pacman", ("dev setup", "developer"), "dev setup"),
+    CommandEntry("Screenshot (Region)", "Capture selected screen area", ("screenshot", "capture", "spectacle"), "screenshot"),
+    CommandEntry("Lock Screen", "Lock current session", ("lock", "lock screen"), "lock screen"),
+    CommandEntry("Sleep", "Suspend computer to RAM", ("sleep", "suspend"), "sleep"),
+    CommandEntry("Empty Trash", "Clear user Trash bin", ("empty trash", "trash"), "empty trash"),
+    CommandEntry("Wi-Fi On / Off", "Toggle wireless networking", ("wifi on", "wifi off", "turn on wifi", "turn off wifi"), "wifi off"),
+    CommandEntry("Bluetooth On / Off", "Toggle Bluetooth radio", ("bluetooth on", "bluetooth off"), "bluetooth off"),
+    CommandEntry("Show Local IP", "Display active local IPv4 address", ("my ip", "ip"), "my ip"),
+)
+
+
+def _state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")) / "layoffos"
+
+
+def _history_file() -> Path:
+    return _state_dir() / "ask-history.json"
+
+
+def load_history() -> list[str]:
+    path = _history_file()
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return [str(x) for x in data if isinstance(x, str)][:10]
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def save_history(items: list[str]) -> None:
+    path = _history_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items[:10], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def _safe_eval(expr: str) -> float | None:
@@ -40,14 +114,81 @@ def _safe_eval(expr: str) -> float | None:
         return None
 
 
+def discover_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str, str]]:
+    """Return sorted list of (name, generic_name, exec_cmd) from .desktop entries."""
+    dirs = app_dirs or [
+        Path("/usr/share/applications"),
+        Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share")) / "applications",
+    ]
+    seen: dict[str, tuple[str, str, str]] = {}
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        for desktop in sorted(d.glob("*.desktop")):
+            cp = configparser.ConfigParser(interpolation=None)
+            cp.optionxform = str
+            try:
+                cp.read(desktop, encoding="utf-8")
+            except (OSError, configparser.Error):
+                continue
+            if not cp.has_section("Desktop Entry"):
+                continue
+            sec = cp["Desktop Entry"]
+            if sec.get("Type") != "Application":
+                continue
+            if sec.get("NoDisplay", "").lower() == "true" or sec.get("Hidden", "").lower() == "true":
+                continue
+            name = sec.get("Name", "").strip()
+            raw_exec = sec.get("Exec", "").strip()
+            if not name or not raw_exec:
+                continue
+            cleaned_exec = _FIELD_CODES_RE.sub("", raw_exec).strip()
+            generic = sec.get("GenericName", "").strip()
+            seen[name.lower()] = (name, generic, cleaned_exec)
+    return sorted(seen.values(), key=lambda x: x[0].lower())
+
+
+def filter_suggestions(
+    query: str,
+    apps: list[tuple[str, str, str]] | None = None,
+    history: list[str] | None = None,
+) -> list[dict[str, str]]:
+    """Return ranked suggestions for the current query."""
+    q = query.strip().lower()
+    items: list[dict[str, str]] = []
+    if not q:
+        for h in (history or [])[:5]:
+            items.append({"label": f"Recent: {h}", "kind": "query", "payload": h})
+        for cmd in COMMANDS[:5]:
+            if all(it["payload"] != cmd.query for it in items):
+                items.append({"label": f"{cmd.title} — {cmd.subtitle}", "kind": "query", "payload": cmd.query})
+        return items[:8]
+
+    val = _safe_eval(q)
+    if val is not None:
+        items.append({"label": f"= {val}  (Enter to copy)", "kind": "math", "payload": str(val)})
+
+    for cmd in COMMANDS:
+        hay = " ".join((cmd.title, cmd.subtitle, *cmd.keywords)).lower()
+        if q in hay:
+            items.append({"label": f"{cmd.title} — {cmd.subtitle}", "kind": "query", "payload": cmd.query})
+
+    for name, generic, exec_cmd in apps or []:
+        if q in name.lower() or (generic and q in generic.lower()):
+            suffix = f" ({generic})" if generic else ""
+            items.append({"label": f"App: {name}{suffix}", "kind": "app", "payload": exec_cmd, "name": name})
+
+    return items[:8]
+
+
 def _run_command(text: str) -> tuple[str, bool]:
     q = text.strip().lower()
     if not q:
-        return ("Try: 'frosted glass', 'dark mode', 'fix dock', 'wifi off', 'kill port 3000', or '25*14'", False)
+        return ("Try: 'frosted glass', 'fix dock', 'ghost', 'lock', 'wifi off', or '25*14'", False)
 
     if any(w in q for w in ("dark mode", "switch to dark", "dark theme")):
         subprocess.Popen(["mac-tahoe-theme-switch", "dark"])
-        return ("Switched to Golden Gate Dark", True)
+        return ("Golden Gate Dark is active", True)
     if any(w in q for w in ("light mode", "switch to light", "light theme")):
         return ("Layoff OS has only Golden Gate Dark", False)
     if "clear glass" in q:
@@ -76,6 +217,32 @@ def _run_command(text: str) -> tuple[str, bool]:
     if "fix dock" in q or "restore panels" in q or "fix top bar" in q:
         subprocess.Popen(["/usr/bin/layoffos-restore-panels", "--force"])
         return ("Restoring Golden Gate top bar & dock", True)
+    if "screenshot" in q:
+        subprocess.Popen(["spectacle", "-r", "-d", "250"])
+        return ("Launched region screenshot", True)
+    if q in ("lock", "lock screen") or "lock screen" in q:
+        subprocess.Popen(["loginctl", "lock-session"])
+        return ("Locked session", True)
+    if q in ("sleep", "suspend"):
+        subprocess.Popen(["systemctl", "suspend"])
+        return ("Suspending system", True)
+    if "empty trash" in q:
+        subprocess.Popen(["kioclient", "emptyTrash"])
+        return ("Emptying Trash", True)
+    if "volume mute" in q or q == "mute":
+        subprocess.Popen(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+        return ("Toggled audio mute", True)
+    mv = re.search(r"volume\s+(\d{1,3})", q)
+    if mv:
+        vol = max(0, min(100, int(mv.group(1))))
+        subprocess.Popen(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{vol}%"])
+        return (f"Volume set to {vol}%", True)
+    mb = re.search(r"brightness\s+(\d{1,3})", q)
+    if mb:
+        br = max(10, min(100, int(mb.group(1))))
+        subprocess.Popen(["qdbus6", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl",
+                          "org.kde.Solid.PowerManagement.Actions.BrightnessControl.setBrightness", str(br * 100)])
+        return (f"Brightness target {br}%", True)
     if "wifi off" in q or "turn off wifi" in q:
         subprocess.Popen(["nmcli", "radio", "wifi", "off"])
         return ("Wi-Fi turned off", True)
@@ -134,31 +301,100 @@ def _run_command(text: str) -> tuple[str, bool]:
     if val is not None:
         return (f"= {val}", False)
 
-    return ("Unknown command. Try: frosted glass, dark mode, fix dock, wifi off, kill port 3000, my ip", False)
+    return ("Unknown command. Try: frosted glass, fix dock, ghost, lock, wifi off, my ip", False)
 
 
 class AskWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("Ask Layoff OS", 580, 128, frameless=True, accent_rim=True, draggable=True)
+        super().__init__("Ask Layoff OS", 580, 320, frameless=True, accent_rim=True, draggable=True)
+        self._apps = discover_apps()
+        self._history = load_history()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(8)
 
         self.input = QLineEdit()
-        self.input.setPlaceholderText("Ask Layoff OS… ('frosted glass', 'dark mode', 'fix dock', '25*14')")
+        self.input.setPlaceholderText("Ask Layoff OS… ('frosted glass', 'fix dock', 'ghost', '25*14', or app name)")
         self.input.setFont(QFont("Inter", 13))
+        self.input.textChanged.connect(self._update_suggestions)
         self.input.returnPressed.connect(self.on_enter)
         layout.addWidget(self.input)
 
-        self.history = QListWidget()
-        self.history.setMaximumHeight(84)
-        self.history.setVisible(False)
-        layout.addWidget(self.history)
+        self.suggestions = QListWidget()
+        self.suggestions.setMaximumHeight(196)
+        self.suggestions.itemActivated.connect(self._activate_item)
+        layout.addWidget(self.suggestions)
 
-        self.result = QLabel("Enter to run · Esc to close · Try 'glass settings'")
+        self.result = QLabel("Enter to run · ↑/↓ to pick · Esc to close")
         self.result.setObjectName("SubtitleLabel")
         layout.addWidget(self.result)
+
+        self._update_suggestions("")
+
+    def _update_suggestions(self, text: str) -> None:
+        self.suggestions.clear()
+        for entry in filter_suggestions(text, self._apps, self._history):
+            item = QListWidgetItem(entry["label"])
+            item.setData(Qt.ItemDataRole.UserRole, entry)
+            self.suggestions.addItem(item)
+        if self.suggestions.count() > 0:
+            self.suggestions.setCurrentRow(0)
+            rows = min(6, self.suggestions.count())
+            self.resize(580, 118 + rows * 32)
+        else:
+            self.resize(580, 128)
+
+    def _record_history(self, entry: str) -> None:
+        if not entry:
+            return
+        self._history = [entry] + [h for h in self._history if h != entry]
+        self._history = self._history[:10]
+        save_history(self._history)
+
+    def _activate_item(self, item: QListWidgetItem) -> None:
+        entry = item.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(entry, dict):
+            return
+        kind = entry.get("kind")
+        payload = entry.get("payload", "")
+        if kind == "math":
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(payload)
+            self.result.setText(f"Copied {payload} to clipboard")
+            self._record_history(self.input.text().strip())
+            return
+        if kind == "app":
+            try:
+                argv = shlex.split(payload)
+                if argv:
+                    subprocess.Popen(argv, start_new_session=True)
+                    self._record_history(entry.get("name", payload))
+                    QApplication.processEvents()
+                    self.close()
+                    return
+            except (OSError, ValueError):
+                pass
+            self.result.setText("Could not launch application")
+            return
+        self._execute_query(payload)
+
+    def _execute_query(self, query: str) -> None:
+        msg, close_after = _run_command(query)
+        self.result.setText(msg)
+        if msg.startswith("= "):
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(msg[2:].strip())
+            self.result.setText(f"{msg} (copied)")
+        if query:
+            self._record_history(query)
+        if close_after:
+            QApplication.processEvents()
+            self.close()
+        else:
+            self.input.clear()
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
@@ -168,22 +404,26 @@ class AskWindow(GlassWindow):
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self.close()
+            return
+        if event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up) and self.suggestions.count() > 0:
+            row = self.suggestions.currentRow()
+            step = 1 if event.key() == Qt.Key.Key_Down else -1
+            self.suggestions.setCurrentRow((row + step) % self.suggestions.count())
+            return
         super().keyPressEvent(event)
 
     def on_enter(self) -> None:
         query = self.input.text().strip()
-        msg, close_after = _run_command(query)
-        self.result.setText(msg)
-        if query:
-            self.history.setVisible(True)
-            self.history.insertItem(0, f"› {query}  →  {msg}")
-            while self.history.count() > 5:
-                self.history.takeItem(5)
-            self.resize(580, 224)
-            self.input.clear()
-        if close_after:
-            QApplication.processEvents()
-            self.close()
+        cur = self.suggestions.currentItem()
+        if cur is not None:
+            entry = cur.data(Qt.ItemDataRole.UserRole)
+            # Direct numeric/regex commands (like `glass 40`, `kill port 3000`, `volume 50`) run verbatim
+            if query and any(tok in query.lower() for tok in ("glass ", "kill port", "volume ", "brightness ")):
+                self._execute_query(query)
+                return
+            self._activate_item(cur)
+            return
+        self._execute_query(query)
 
 
 if __name__ == "__main__":

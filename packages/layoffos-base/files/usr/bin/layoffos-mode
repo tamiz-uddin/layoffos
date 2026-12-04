@@ -1,54 +1,86 @@
 #!/usr/bin/env bash
-# Layoff OS Focus Modes: normal | deepwork | presentation | chill
+# Layoff OS Focus Modes: normal | deepwork | presentation | chill | --status
 set -u
 
-MODE="${1:-normal}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/layoffos"
+MODE_FILE="$STATE_DIR/mode"
+NC_PREV_FILE="$STATE_DIR/nightcolor-prev"
 mkdir -p "$STATE_DIR"
-echo "$MODE" > "$STATE_DIR/mode"
+
+if [ "${1:-}" = "--status" ]; then
+    if [ -f "$MODE_FILE" ]; then
+        cat "$MODE_FILE"
+    else
+        echo "normal"
+    fi
+    exit 0
+fi
+
+MODE="${1:-normal}"
+case "$MODE" in
+    normal|deepwork|presentation|chill) ;;
+    *) MODE="normal" ;;
+esac
+echo "$MODE" > "$MODE_FILE"
+
+set_widgets_visible() {
+    local vis="$1"
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        var ds = desktops();
+        for (var i = 0; i < ds.length; i++) {
+            var ws = ds[i].widgets();
+            for (var j = 0; j < ws.length; j++) {
+                if (ws[j].type.indexOf('com.jaxparrow07.macoswidgets.') === 0) {
+                    ws[j].visible = ${vis};
+                }
+            }
+        }
+    " >/dev/null 2>&1 || true
+}
+
+save_nightcolor_prev() {
+    if [ ! -f "$NC_PREV_FILE" ]; then
+        kreadconfig6 --file kwinrc --group NightColor --key Active --default true > "$NC_PREV_FILE" 2>/dev/null || echo "true" > "$NC_PREV_FILE"
+    fi
+}
+
+restore_nightcolor_prev() {
+    if [ -f "$NC_PREV_FILE" ]; then
+        local prev
+        prev="$(tr -d '[:space:]' < "$NC_PREV_FILE")"
+        [ "$prev" = "false" ] || prev="true"
+        kwriteconfig6 --file kwinrc --group NightColor --key Active "$prev"
+        rm -f "$NC_PREV_FILE"
+    fi
+}
 
 case "$MODE" in
     deepwork)
+        save_nightcolor_prev
         kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
         kwriteconfig6 --file kwinrc --group NightColor --key Active false
+        set_widgets_visible true
         qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
         notify-send "Layoff OS · Deep Work" "Do Not Disturb enabled. Focus mode active." 2>/dev/null || true
         ;;
     presentation)
         kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
-        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
-            var ds = desktops();
-            for (var i = 0; i < ds.length; i++) {
-                var ws = ds[i].widgets();
-                for (var j = 0; j < ws.length; j++) {
-                    if (ws[j].type.indexOf("com.jaxparrow07.macoswidgets.") === 0) {
-                        ws[j].visible = false;
-                    }
-                }
-            }
-        ' >/dev/null 2>&1 || true
+        set_widgets_visible false
+        notify-send "Layoff OS · Presentation" "Desktop widgets hidden and notifications paused." 2>/dev/null || true
         ;;
     chill)
+        save_nightcolor_prev
         kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
         kwriteconfig6 --file kwinrc --group NightColor --key Active true
         kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 3600
+        set_widgets_visible true
         qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
         notify-send "Layoff OS · Chill Mode" "Warm screen tone & relaxed notifications active." 2>/dev/null || true
         ;;
-    normal|*)
+    normal)
         kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
-        kwriteconfig6 --file kwinrc --group NightColor --key Active false
-        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
-            var ds = desktops();
-            for (var i = 0; i < ds.length; i++) {
-                var ws = ds[i].widgets();
-                for (var j = 0; j < ws.length; j++) {
-                    if (ws[j].type.indexOf("com.jaxparrow07.macoswidgets.") === 0) {
-                        ws[j].visible = true;
-                    }
-                }
-            }
-        ' >/dev/null 2>&1 || true
+        restore_nightcolor_prev
+        set_widgets_visible true
         qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
         notify-send "Layoff OS · Normal Mode" "Standard desktop behavior restored." 2>/dev/null || true
         ;;

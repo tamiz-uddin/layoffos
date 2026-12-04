@@ -1,0 +1,18 @@
+[General]
+count=1
+rules=layoffos-dropshelf
+
+[layoffos-dropshelf]
+Description=Layoff OS DropShelf floating right-edge shelf
+above=true
+aboverule=2
+placement=5
+placementrule=2
+skippager=true
+skippagerrule=2
+skiptaskbar=true
+skiptaskbarrule=2
+title=DropShelf — Layoff OS
+titlematch=1
+wmclass=layoffos-dropshelf
+wmclassmatch=0

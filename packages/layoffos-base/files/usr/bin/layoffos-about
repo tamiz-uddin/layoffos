@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """About Layoff OS — Golden Gate system overview & quick setup window."""
+import os
 import platform
 import shutil
 import subprocess
@@ -24,6 +25,37 @@ def _cpu_model() -> str:
     return platform.processor() or "x86_64"
 
 
+def _gpu_model() -> str:
+    if shutil.which("lspci"):
+        try:
+            res = subprocess.run(["lspci"], capture_output=True, text=True, check=False, timeout=3)
+            for line in res.stdout.splitlines():
+                if any(k in line for k in ("VGA compatible controller", "3D controller", "Display controller")):
+                    return line.split(":", 2)[-1].strip()
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return "Integrated / DRM"
+
+
+def _layoffos_version() -> str:
+    if shutil.which("pacman"):
+        try:
+            res = subprocess.run(["pacman", "-Q", "layoffos-base"], capture_output=True, text=True, check=False, timeout=3)
+            if res.returncode == 0:
+                parts = res.stdout.strip().split()
+                if len(parts) >= 2:
+                    return parts[1]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return "Rolling"
+
+
+def _session_label() -> str:
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP") or "KDE Plasma"
+    stype = (os.environ.get("XDG_SESSION_TYPE") or "wayland").capitalize()
+    return f"{desktop} · {stype}"
+
+
 def _ram_total() -> str:
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
@@ -42,7 +74,7 @@ def _disk_root() -> str:
 
 class AboutWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("About Layoff OS", 480, 520)
+        super().__init__("About Layoff OS", 500, 580)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 22, 24, 22)
@@ -76,8 +108,11 @@ class AboutWindow(GlassWindow):
         info.setVerticalSpacing(8)
         for label_text, val_text in (
             ("<b>Processor</b>", _cpu_model()),
+            ("<b>Graphics</b>", _gpu_model()),
             ("<b>Memory</b>", _ram_total()),
             ("<b>Kernel</b>", platform.release()),
+            ("<b>Build</b>", _layoffos_version()),
+            ("<b>Desktop</b>", _session_label()),
             ("<b>Disk (/)</b>", _disk_root()),
         ):
             val_lbl = QLabel(val_text)
@@ -89,10 +124,17 @@ class AboutWindow(GlassWindow):
 
         theme_row = QHBoxLayout()
         theme_row.setSpacing(8)
-        # Layoff OS is dark only: no Light/Dark switch here.
         self.btn_glass = QPushButton("Liquid Glass…")
         self.btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-glass"]))
         theme_row.addWidget(self.btn_glass)
+
+        btn_modes = QPushButton("Focus Modes…")
+        btn_modes.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-modes"]))
+        theme_row.addWidget(btn_modes)
+
+        btn_dev = QPushButton("Developer Setup…")
+        btn_dev.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-dev-setup"]))
+        theme_row.addWidget(btn_dev)
         root.addLayout(theme_row)
 
         actions = QHBoxLayout()

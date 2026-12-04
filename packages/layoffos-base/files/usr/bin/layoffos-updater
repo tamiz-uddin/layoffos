@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Layoff OS Software Update — Golden Gate Pure Liquid Glass updater."""
 import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QProcess, QProcessEnvironment, QTimer
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow, make_glass_card, make_header
@@ -15,6 +16,14 @@ from glass_ui import GlassWindow, make_glass_card, make_header
 # Same private database copy as /usr/lib/layoffos/update-check, so the
 # system's sync databases are never refreshed without an upgrade.
 CHECK_DB = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "layoffos" / "checkup-db"
+
+
+def kernel_reboot_needed() -> bool:
+    """True when the running kernel's module directory was replaced by an upgrade."""
+    modules_root = Path("/usr/lib/modules")
+    if not modules_root.is_dir():
+        return False
+    return not (modules_root / platform.release()).is_dir()
 
 
 def layoffos_packages() -> set[str]:
@@ -47,17 +56,38 @@ class UpdaterWindow(GlassWindow):
 
         btns = QHBoxLayout()
         self.btn_check = QPushButton("Check Again")
+        self.btn_reboot = QPushButton("Restart Now…")
+        self.btn_reboot.setVisible(False)
         self.btn_update = QPushButton("Update Now")
         self.btn_update.setObjectName("PrimaryButton")
         self.btn_update.setEnabled(False)
         self.btn_check.clicked.connect(self.check_updates)
+        self.btn_reboot.clicked.connect(self._prompt_reboot)
         self.btn_update.clicked.connect(self.run_update)
         btns.addWidget(self.btn_check)
+        btns.addWidget(self.btn_reboot)
         btns.addStretch(1)
         btns.addWidget(self.btn_update)
         layout.addLayout(btns)
 
         QTimer.singleShot(80, self.check_updates)
+
+    def _sync_reboot_notice(self) -> None:
+        needed = kernel_reboot_needed()
+        self.btn_reboot.setVisible(needed)
+        if needed:
+            self.status.setText(self.status.text() + " · Kernel updated — restart recommended.")
+
+    def _prompt_reboot(self) -> None:
+        reply = QMessageBox.question(
+            self,
+            "Restart Layoff OS",
+            "A kernel update was installed. Restart now?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            subprocess.Popen(["systemctl", "reboot"])
 
     def check_updates(self) -> None:
         if self.check_proc and self.check_proc.state() != QProcess.ProcessState.NotRunning:
@@ -106,6 +136,7 @@ class UpdaterWindow(GlassWindow):
             self.status.setText("Could not reach repositories.")
             if stderr:
                 self.output.setPlainText(stderr)
+        self._sync_reboot_notice()
 
     def run_update(self) -> None:
         # Run interactively in a terminal: Arch upgrades can need answers

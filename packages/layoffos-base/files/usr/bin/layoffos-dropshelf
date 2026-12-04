@@ -1,23 +1,206 @@
 #!/usr/bin/env python3
 """Layoff OS DropShelf — Golden Gate Floating Pure Glass Staging Shelf."""
+from __future__ import annotations
+
+import configparser
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QMimeData, Qt, QUrl
-from PyQt6.QtGui import QDrag
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout
+from PyQt6.QtCore import QFileInfo, QMimeData, Qt, QUrl
+from PyQt6.QtGui import QDesktopServices, QDrag
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFileIconProvider,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QPushButton,
+    QVBoxLayout,
+)
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow, make_header
+
+
+def _shelf_file() -> Path:
+    base = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")) / "layoffos"
+    return base / "dropshelf.json"
+
+
+def load_shelf(path: Path | None = None) -> list[tuple[str, str]]:
+    """Load persisted DropShelf items as (kind, payload) tuples."""
+    sf = path or _shelf_file()
+    if not sf.is_file():
+        return []
+    try:
+        raw = json.loads(sf.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            out = []
+            for item in raw:
+                if isinstance(item, dict) and item.get("kind") in ("url", "text") and isinstance(item.get("payload"), str):
+                    out.append((item["kind"], item["payload"]))
+            return out
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def save_shelf(items: list[tuple[str, str]], path: Path | None = None) -> None:
+    """Persist DropShelf items atomically."""
+    sf = path or _shelf_file()
+    sf.parent.mkdir(parents=True, exist_ok=True)
+    tmp = sf.with_suffix(".tmp")
+    payload = [{"kind": k, "payload": v} for k, v in items]
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(sf)
+
+
+def ensure_kwin_rule(cfg_dir: Path | None = None, *, reconfigure: bool = True) -> bool:
+    """Ensure KWin has the floating right-edge rule for DropShelf (migrates existing users)."""
+    cfg = cfg_dir or Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    rules_path = cfg / "kwinrulesrc"
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.optionxform = str
+    if rules_path.is_file():
+        try:
+            cp.read(rules_path, encoding="utf-8")
+        except (OSError, configparser.Error):
+            return False
+
+    rule_id = "layoffos-dropshelf"
+    raw_rules = cp.get("General", "rules", fallback="")
+    rules = [r.strip() for r in raw_rules.split(",") if r.strip()]
+    if rule_id in rules and cp.has_section(rule_id):
+        return False
+
+    if rule_id not in rules:
+        rules.append(rule_id)
+    if not cp.has_section("General"):
+        cp.add_section("General")
+    cp.set("General", "count", str(len(rules)))
+    cp.set("General", "rules", ",".join(rules))
+
+    if not cp.has_section(rule_id):
+        cp.add_section(rule_id)
+    for k, v in (
+        ("Description", "Layoff OS DropShelf floating right-edge shelf"),
+        ("above", "true"),
+        ("aboverule", "2"),
+        ("placement", "5"),
+        ("placementrule", "2"),
+        ("skippager", "true"),
+        ("skippagerrule", "2"),
+        ("skiptaskbar", "true"),
+        ("skiptaskbarrule", "2"),
+        ("title", "DropShelf — Layoff OS"),
+        ("titlematch", "1"),
+        ("wmclass", "layoffos-dropshelf"),
+        ("wmclassmatch", "0"),
+    ):
+        cp.set(rule_id, k, v)
+
+    rules_path.parent.mkdir(parents=True, exist_ok=True)
+    with rules_path.open("w", encoding="utf-8") as fh:
+        cp.write(fh, space_around_delimiters=False)
+
+    if reconfigure:
+        try:
+            subprocess.run(
+                ["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=3,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return True
 
 
 class DraggableList(QListWidget):
     def __init__(self, on_change=None) -> None:
         super().__init__()
         self._on_change = on_change
+        self._icons = QFileIconProvider()
         self.setAcceptDrops(True)
         self.setDragEnabled(True)
         self.setDefaultDropAction(Qt.DropAction.CopyAction)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._open_menu)
+        self.itemDoubleClicked.connect(self._activate_item)
+
+    def add_staged(self, kind: str, payload: str, *, persist: bool = True) -> None:
+        label = Path(QUrl(payload).toLocalFile()).name or payload if kind == "url" else payload[:48]
+        item = QListWidgetItem(label)
+        item.setData(Qt.ItemDataRole.UserRole, (kind, payload))
+        if kind == "url":
+            local = QUrl(payload).toLocalFile()
+            if local:
+                item.setIcon(self._icons.icon(QFileInfo(local)))
+        self.addItem(item)
+        if persist and self._on_change:
+            self._on_change()
+
+    def export_items(self) -> list[tuple[str, str]]:
+        out = []
+        for i in range(self.count()):
+            data = self.item(i).data(Qt.ItemDataRole.UserRole)
+            if isinstance(data, tuple) and len(data) == 2:
+                out.append((str(data[0]), str(data[1])))
+        return out
+
+    def remove_current(self) -> None:
+        row = self.currentRow()
+        if row >= 0:
+            self.takeItem(row)
+            if self._on_change:
+                self._on_change()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.remove_current()
+            return
+        super().keyPressEvent(event)
+
+    def _activate_item(self, item: QListWidgetItem) -> None:
+        data = item.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(data, tuple):
+            return
+        kind, payload = data
+        if kind == "url":
+            QDesktopServices.openUrl(QUrl(payload))
+        else:
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(payload)
+
+    def _open_menu(self, pos) -> None:
+        item = self.itemAt(pos)
+        if item is None:
+            return
+        kind, payload = item.data(Qt.ItemDataRole.UserRole)
+        menu = QMenu(self)
+        act_open = menu.addAction("Open" if kind == "url" else "Copy Snippet")
+        act_copy = menu.addAction("Copy Path/Text")
+        act_remove = menu.addAction("Remove")
+        chosen = menu.exec(self.viewport().mapToGlobal(pos))
+        if chosen == act_open:
+            self._activate_item(item)
+        elif chosen == act_copy:
+            cb = QApplication.clipboard()
+            if cb is not None:
+                text = QUrl(payload).toLocalFile() or payload if kind == "url" else payload
+                cb.setText(text)
+        elif chosen == act_remove:
+            row = self.row(item)
+            self.takeItem(row)
+            if self._on_change:
+                self._on_change()
 
     def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls() or event.mimeData().hasText():
@@ -30,15 +213,11 @@ class DraggableList(QListWidget):
         md = event.mimeData()
         if md.hasUrls():
             for url in md.urls():
-                item = QListWidgetItem(Path(url.toLocalFile()).name or url.toString())
-                item.setData(Qt.ItemDataRole.UserRole, ("url", url.toString()))
-                self.addItem(item)
+                self.add_staged("url", url.toString(), persist=False)
         elif md.hasText():
             text = md.text().strip()
             if text:
-                item = QListWidgetItem(text[:48])
-                item.setData(Qt.ItemDataRole.UserRole, ("text", text))
-                self.addItem(item)
+                self.add_staged("text", text, persist=False)
         event.acceptProposedAction()
         if self._on_change:
             self._on_change()
@@ -60,7 +239,8 @@ class DraggableList(QListWidget):
 
 class DropShelfWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("DropShelf — Layoff OS", 290, 390, frameless=True, draggable=True)
+        super().__init__("DropShelf — Layoff OS", 300, 410, frameless=True, draggable=True)
+        self.setObjectName("LayoffDropShelf")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -71,9 +251,9 @@ class DropShelfWindow(GlassWindow):
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(10)
 
-        layout.addWidget(make_header("DropShelf", "Drag to move · Drop files or snippets"))
+        layout.addWidget(make_header("DropShelf", "Drop files or snippets · Del to remove"))
 
-        self.list = DraggableList(on_change=self._sync_hint)
+        self.list = DraggableList(on_change=self._on_items_changed)
         layout.addWidget(self.list)
 
         self.hint = QLabel("Shelf is empty — drop items above")
@@ -82,17 +262,38 @@ class DropShelfWindow(GlassWindow):
         layout.addWidget(self.hint)
 
         row = QHBoxLayout()
+        btn_copy_all = QPushButton("Copy All")
+        btn_copy_all.clicked.connect(self._copy_all)
         btn_clear = QPushButton("Clear")
         btn_clear.clicked.connect(self._clear)
         btn_close = QPushButton("Hide")
         btn_close.setObjectName("PrimaryButton")
         btn_close.clicked.connect(self.close)
+        row.addWidget(btn_copy_all)
         row.addWidget(btn_clear)
         row.addWidget(btn_close)
         layout.addLayout(row)
 
+        for kind, payload in load_shelf():
+            self.list.add_staged(kind, payload, persist=False)
+        self._sync_hint()
+
+    def _copy_all(self) -> None:
+        items = self.list.export_items()
+        if not items:
+            return
+        lines = [QUrl(v).toLocalFile() or v if k == "url" else v for k, v in items]
+        cb = QApplication.clipboard()
+        if cb is not None:
+            cb.setText("\n".join(lines))
+        self.hint.setText(f"Copied {len(lines)} item(s)")
+
     def _clear(self) -> None:
         self.list.clear()
+        self._on_items_changed()
+
+    def _on_items_changed(self) -> None:
+        save_shelf(self.list.export_items())
         self._sync_hint()
 
     def _sync_hint(self) -> None:
@@ -101,6 +302,7 @@ class DropShelfWindow(GlassWindow):
 
 
 if __name__ == "__main__":
+    ensure_kwin_rule()
     app = QApplication(sys.argv)
     win = DropShelfWindow()
     screen = app.primaryScreen().availableGeometry()
