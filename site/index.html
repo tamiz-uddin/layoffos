@@ -431,7 +431,7 @@
       <div class="download">
         <div class="kicker">Download</div>
         <h2>Get Layoff OS.</h2>
-        <p class="sub" style="margin: 0 auto;">One ISO file, served from the SourceForge mirror nearest to you.</p>
+        <p class="sub" style="margin: 0 auto;">One ISO file, served directly from Internet Archive or SourceForge.</p>
         <div class="meta">
           <span>Version <b data-version>latest build</b></span>
           <span>Released <b data-date>recently</b></span>
@@ -452,7 +452,7 @@
           </article>
           <article class="card">
             <h3 style="margin-top:0">Other downloads</h3>
-            <p>All builds are in the <a href="https://sourceforge.net/projects/layoffos/files/">SourceForge file list</a>. <a data-release href="https://github.com/tamiz-uddin/layoffos/releases">GitHub Releases</a> has the same ISO in two parts; join them before checking:</p>
+            <p>Mirrors: <a data-sf href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a> and <a data-archive href="https://archive.org/search?query=layoffos">Internet Archive</a>. <a data-release href="https://github.com/tamiz-uddin/layoffos/releases">GitHub Releases</a> has the same ISO in two parts; join them before checking:</p>
             <pre>cat layoffos-*.iso.part* &gt; layoffos.iso</pre>
           </article>
         </div>
@@ -539,9 +539,18 @@
         .reduce(function (n, a) { return n + a.size; }, 0);
       var num = rel.tag_name.replace("build-", "");
       var sf = "https://sourceforge.net/projects/layoffos/files/" + rel.tag_name + "/";
+      var sfIso = sf + iso + "/download";
+      var sfSha = sf + sha.name + "/download";
+      var archiveMatch = (rel.body || "").match(/https:\/\/archive\.org\/download\/[^\s)]+\.iso/);
+      var archiveUrl = archiveMatch ? archiveMatch[0] : "";
+      var archiveSha = archiveUrl ? archiveUrl + ".sha256" : "";
 
-      setAll("[data-download]", function (a) { a.href = sf + iso + "/download"; });
-      setAll("[data-sha]", function (a) { a.href = sf + sha.name + "/download"; });
+      setAll("[data-download]", function (a) { a.href = archiveUrl || sfIso; });
+      setAll("[data-sha]", function (a) { a.href = archiveSha || sfSha; });
+      setAll("[data-sf]", function (a) { a.href = sfIso; });
+      if (archiveUrl) {
+        setAll("[data-archive]", function (a) { a.href = archiveUrl.replace("/download/", "/details/").replace(/\/[^/]+$/, ""); });
+      }
       setAll("[data-release]", function (a) { a.href = rel.html_url; });
       setAll("[data-version]", function (el) { el.textContent = "Build " + num; });
       setAll("[data-date]", function (el) { el.textContent = fmtDate(rel.published_at); });

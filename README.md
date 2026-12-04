@@ -52,7 +52,8 @@
 
 | Where | What you get |
 |---|---|
-| [SourceForge](https://sourceforge.net/projects/layoffos/files/) (recommended) | The whole ISO as one file, in a folder per build (`build-<number>`), with its `.sha256`. |
+| [Internet Archive](https://archive.org/search?query=layoffos) (recommended) | The whole ISO as one file (`layoffos-build-<number>`), its `.sha256`, and an automatic `.torrent`. |
+| [SourceForge](https://sourceforge.net/projects/layoffos/files/) | Mirror of the whole ISO as one file, in a folder per build (`build-<number>`), with its `.sha256`. |
 | [GitHub Releases](https://github.com/tamiz-uddin/layoffos/releases) | The same ISO split into parts (`.part00`, `.part01`), because GitHub limits each file to 2 GiB. |
 
 **Check the download.** Keep the `.iso` and the `.sha256` in the same folder:
@@ -260,6 +261,7 @@ Actions > **Build Layoff OS ISO** > Run workflow, or `gh workflow run build-iso.
 | `rebuild_golden_gate` | on | Rebuild the Golden Gate theme package |
 | `publish_release` | on | Publish a GitHub Release `build-<run number>` with the ISO in parts |
 | `publish_sourceforge` | on | Upload the whole ISO and its `.sha256` to SourceForge, folder `build-<run number>` |
+| `publish_archive` | on | Upload the whole ISO and its `.sha256` to Internet Archive (`layoffos-build-<run number>`) |
 
 - `aur-repo/` is cached with `actions/cache@v4`, so `calamares` only compiles on a cache miss.
 - Downloaded Arch packages are cached between builds (`pacman-cache/`, trimmed to the newest version of each package).
@@ -292,6 +294,14 @@ bash scripts/setup-signing-key.sh
 It creates the key in your GnuPG keyring, writes the public key into `packages/layoffos-keyring/`, sets the `LAYOFFOS_GPG_PRIVATE_KEY` and `LAYOFFOS_GPG_KEY_ID` secrets (the secret key goes from `gpg` straight into `gh secret set`, never to a file or the screen) and writes the fingerprint into this README. Then commit `packages/layoffos-keyring` and `README.md`, push, and run the publish workflow. Keep an offline backup of the secret key and its revocation certificate (`~/.gnupg/openpgp-revocs.d/`).
 
 Before the key expires, extend it (`gpg --quick-set-expire "$FPR" 3y`), rerun `export-signing-key.sh`, update the secret and commit: the new `layoffos-keyring` reaches installed systems as a normal update.
+
+### One-time setup: Internet Archive upload
+
+```sh
+bash scripts/setup-archive-key.sh
+```
+
+It prompts for your Internet Archive S3 Access Key and Secret Key (from https://archive.org/account/s3.php), stores them directly in the `IA_ACCESS_KEY_ID` and `IA_SECRET_ACCESS_KEY` GitHub Actions secrets, and sets `IA_ITEM_PREFIX` (default `layoffos`, producing items like `layoffos-build-4`).
 
 ### One-time setup: SourceForge upload
 
@@ -331,6 +341,7 @@ scripts/
   enable-updates.sh     one-time switch to package updates for machines from older ISOs
   export-signing-key.sh       writes the public signing key into packages/layoffos-keyring/
   setup-signing-key.sh        one-time: creates the signing key, sets the GitHub secrets
+  setup-archive-key.sh        one-time: sets Internet Archive S3 secrets for ISO upload
   setup-sourceforge-key.sh    one-time: CI key for uploading ISOs to SourceForge
 tests/                  unit tests for layoffos-base apps, branding and theme sync
 ```

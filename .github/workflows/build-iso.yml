@@ -15,6 +15,10 @@ on:
         description: "Upload the whole ISO to SourceForge (sourceforge.net/projects/layoffos)"
         type: boolean
         default: true
+      publish_archive:
+        description: "Upload the whole ISO to Internet Archive (archive.org)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -167,6 +171,48 @@ jobs:
         if: always() && inputs.publish_sourceforge
         run: rm -f ~/.ssh/sourceforge ~/.ssh/sourceforge_known_hosts
 
+      # Whole ISO as one file on Internet Archive (archive.org), with automatic
+      # BitTorrent (.torrent) and fast CDN mirrors. Needs IA_ACCESS_KEY_ID and
+      # IA_SECRET_ACCESS_KEY secrets, set by scripts/setup-archive-key.sh.
+      - name: Upload ISO to Internet Archive
+        if: inputs.publish_archive
+        id: archive
+        env:
+          IA_ACCESS_KEY_ID: ${{ secrets.IA_ACCESS_KEY_ID }}
+          IA_SECRET_ACCESS_KEY: ${{ secrets.IA_SECRET_ACCESS_KEY }}
+          IA_ITEM_PREFIX: ${{ vars.IA_ITEM_PREFIX }}
+          BUILD_NUM: ${{ github.run_number }}
+        run: |
+          if [ -z "$IA_ACCESS_KEY_ID" ] || [ -z "$IA_SECRET_ACCESS_KEY" ]; then
+            echo "::error::IA_ACCESS_KEY_ID / IA_SECRET_ACCESS_KEY secrets not set: run scripts/setup-archive-key.sh"
+            exit 1
+          fi
+          python3 -m pip install --quiet internetarchive
+          ISO_PATH=$(ls out/*.iso | head -n 1)
+          ISO_NAME=$(basename "$ISO_PATH")
+          IA_ID="${IA_ITEM_PREFIX:-layoffos}-build-${BUILD_NUM}"
+
+          mkdir -p ia-stage
+          ln "$ISO_PATH" "ia-stage/$ISO_NAME" 2>/dev/null || cp "$ISO_PATH" "ia-stage/"
+          (cd ia-stage && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256")
+
+          ia upload "$IA_ID" "ia-stage/$ISO_NAME" "ia-stage/$ISO_NAME.sha256" \
+            --metadata="mediatype:software" \
+            --metadata="title:Layoff OS Golden Gate (Build #${BUILD_NUM})" \
+            --metadata="creator:Tamiz Uddin" \
+            --metadata="description:Arch Linux with a Golden Gate Liquid Glass desktop (KDE Plasma 6 on Wayland)." \
+            --metadata="subject:linux;archlinux;kde;plasma;layoffos" \
+            --retries 3
+          rm -rf ia-stage
+
+          ARCHIVE_URL="https://archive.org/download/$IA_ID/$ISO_NAME"
+          ARCHIVE_SHA_URL="https://archive.org/download/$IA_ID/$ISO_NAME.sha256"
+          ARCHIVE_DETAILS="https://archive.org/details/$IA_ID"
+          echo "url=$ARCHIVE_URL" >> "$GITHUB_OUTPUT"
+          echo "sha_url=$ARCHIVE_SHA_URL" >> "$GITHUB_OUTPUT"
+          echo "details_url=$ARCHIVE_DETAILS" >> "$GITHUB_OUTPUT"
+          echo "$ARCHIVE_URL"
+
       - name: Prepare release assets (handle 2 GiB GitHub Release limit)
         if: inputs.publish_release
         id: prep
@@ -198,6 +244,8 @@ jobs:
           body: |
             Automated cloud build of **Layoff OS (Golden Gate Edition)**.
             - ISO: `${{ steps.prep.outputs.iso_name }}`
+            ${{ steps.archive.outputs.url != '' && format('- Internet Archive (direct ISO): {0}', steps.archive.outputs.url) || '' }}
+            ${{ steps.archive.outputs.details_url != '' && format('- Internet Archive item page (includes `.torrent`): {0}', steps.archive.outputs.details_url) || '' }}
             - If split into `.part00`, `.part01`, reassemble with:
               `cat ${{ steps.prep.outputs.iso_name }}.part* > ${{ steps.prep.outputs.iso_name }}`
             - Check the download: `sha256sum -c ${{ steps.prep.outputs.iso_name }}.sha256`
