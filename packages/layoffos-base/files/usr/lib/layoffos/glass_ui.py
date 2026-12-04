@@ -5,7 +5,7 @@ import configparser
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import QEasingCurve, QFileSystemWatcher, QPoint, QPropertyAnimation, QTimer, Qt
+from PyQt6.QtCore import QFileSystemWatcher, QPoint, QTimer, Qt
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QFrame,
@@ -244,7 +244,8 @@ class GlassWindow(QWidget):
         self._accent_rim = accent_rim
         self._draggable = draggable or frameless
         self._drag_offset: QPoint | None = None
-        self._shown_once = False
+        self._cached_path_key: tuple[int, int, int] | None = None
+        self._cached_path: QPainterPath | None = None
 
         self.setWindowTitle(title)
         if frameless:
@@ -256,12 +257,6 @@ class GlassWindow(QWidget):
         self._state = read_theme_state()
         self._corner_radius = int(self._state["corner_radius"])
         self._tokens = apply_glass_stylesheet(self, self._state)
-
-        self._fade = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade.setDuration(160)
-        self._fade.setStartValue(0.0)
-        self._fade.setEndValue(1.0)
-        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
 
         # Live theme & opacity watcher (handles atomic KConfig renames via directory watch)
         self._sync_timer = QTimer(self)
@@ -300,14 +295,16 @@ class GlassWindow(QWidget):
     def on_theme_changed(self, state: dict[str, object]) -> None:
         """Hook for subclasses to react when Light/Dark, opacity, or corner radius changes."""
 
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        if not self._shown_once:
-            self._shown_once = True
-            self._fade.start()
+    def closeEvent(self, event) -> None:
+        self._sync_timer.stop()
+        super().closeEvent(event)
 
     def mousePressEvent(self, event) -> None:
         if self._draggable and event.button() == Qt.MouseButton.LeftButton:
+            handle = self.windowHandle()
+            if handle is not None and handle.startSystemMove():
+                event.accept()
+                return
             self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             event.accept()
             return
@@ -327,6 +324,15 @@ class GlassWindow(QWidget):
             return
         super().mouseReleaseEvent(event)
 
+    def _rounded_path(self, width: int, height: int, radius: int) -> QPainterPath:
+        key = (width, height, radius)
+        if self._cached_path is None or self._cached_path_key != key:
+            path = QPainterPath()
+            path.addRoundedRect(1.0, 1.0, float(max(0, width - 2)), float(max(0, height - 2)), float(radius), float(radius))
+            self._cached_path = path
+            self._cached_path_key = key
+        return self._cached_path
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -337,16 +343,8 @@ class GlassWindow(QWidget):
 
         if self._frameless:
             # Frameless overlay: single clean rounded glass sheet matching KWin's corner radius
-            rect = self.rect().adjusted(1, 1, -1, -1)
-            path = QPainterPath()
-            path.addRoundedRect(
-                float(rect.x()),
-                float(rect.y()),
-                float(rect.width()),
-                float(rect.height()),
-                float(self._corner_radius),
-                float(self._corner_radius),
-            )
+            rect = self.rect()
+            path = self._rounded_path(rect.width(), rect.height(), self._corner_radius)
             if reduce_t:
                 alpha = 248
             else:

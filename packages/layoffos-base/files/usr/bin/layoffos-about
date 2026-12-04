@@ -5,9 +5,10 @@ import platform
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QPixmap
 from PyQt6.QtWidgets import QApplication, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
@@ -73,6 +74,8 @@ def _disk_root() -> str:
 
 
 class AboutWindow(GlassWindow):
+    _details_ready = pyqtSignal(str, str)
+
     def __init__(self) -> None:
         super().__init__("About Layoff OS", 500, 580)
 
@@ -106,21 +109,31 @@ class AboutWindow(GlassWindow):
         info.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
         info.setHorizontalSpacing(14)
         info.setVerticalSpacing(8)
-        for label_text, val_text in (
+        self._gpu_lbl = QLabel("Detecting…")
+        self._gpu_lbl.setWordWrap(True)
+        self._build_lbl = QLabel("Checking…")
+        self._build_lbl.setWordWrap(True)
+        for label_text, val in (
             ("<b>Processor</b>", _cpu_model()),
-            ("<b>Graphics</b>", _gpu_model()),
+            ("<b>Graphics</b>", self._gpu_lbl),
             ("<b>Memory</b>", _ram_total()),
             ("<b>Kernel</b>", platform.release()),
-            ("<b>Build</b>", _layoffos_version()),
+            ("<b>Build</b>", self._build_lbl),
             ("<b>Desktop</b>", _session_label()),
             ("<b>Disk (/)</b>", _disk_root()),
         ):
-            val_lbl = QLabel(val_text)
-            val_lbl.setWordWrap(True)
-            info.addRow(label_text, val_lbl)
+            lbl = val if isinstance(val, QLabel) else QLabel(val)
+            lbl.setWordWrap(True)
+            info.addRow(label_text, lbl)
         cl.addLayout(info)
         root.addWidget(card)
         root.addStretch(1)
+
+        self._details_ready.connect(self._apply_details)
+        threading.Thread(
+            target=lambda: self._details_ready.emit(_gpu_model(), _layoffos_version()),
+            daemon=True,
+        ).start()
 
         theme_row = QHBoxLayout()
         theme_row.setSpacing(8)
@@ -148,6 +161,10 @@ class AboutWindow(GlassWindow):
         btn_update.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-updater"]))
         actions.addWidget(btn_update)
         root.addLayout(actions)
+
+    def _apply_details(self, gpu: str, build: str) -> None:
+        self._gpu_lbl.setText(gpu)
+        self._build_lbl.setText(build)
 
 
 if __name__ == "__main__":

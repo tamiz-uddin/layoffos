@@ -1,5 +1,5 @@
 [KDE]
-AnimationDurationFactor=0.85
+AnimationDurationFactor=0.8
 LookAndFeelPackage=org.kde.breezedark.desktop
 # Dark only: no automatic day/night switch, and the "light" slot is dark too.
 AutomaticLookAndFeel=false

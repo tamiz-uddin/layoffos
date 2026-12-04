@@ -1,7 +1,15 @@
 [Compositing]
 AllowTearing=false
 AnimationCurve=4
-LatencyPolicy=Low
+GLPreferBufferSwap=a
+LatencyPolicy=Medium
+
+[Effect-magiclamp]
+AnimationDuration=220
+
+[Effect-scale]
+Duration=180
+InScale=0.92
 
 [Effect-liquidglass]
 BackingTint=1

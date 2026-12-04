@@ -12,12 +12,13 @@ import shlex
 import socket
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtCore import QEvent, Qt, pyqtSignal
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
+from PyQt6.QtWidgets import QAbstractItemView, QApplication, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow
@@ -305,9 +306,11 @@ def _run_command(text: str) -> tuple[str, bool]:
 
 
 class AskWindow(GlassWindow):
+    _apps_loaded = pyqtSignal(list)
+
     def __init__(self) -> None:
-        super().__init__("Ask Layoff OS", 580, 320, frameless=True, accent_rim=True, draggable=True)
-        self._apps = discover_apps()
+        super().__init__("Ask Layoff OS", 580, 336, frameless=True, accent_rim=True, draggable=True)
+        self._apps: list[tuple[str, str, str]] = []
         self._history = load_history()
 
         layout = QVBoxLayout(self)
@@ -322,15 +325,23 @@ class AskWindow(GlassWindow):
         layout.addWidget(self.input)
 
         self.suggestions = QListWidget()
-        self.suggestions.setMaximumHeight(196)
+        self.suggestions.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.suggestions.setUniformItemSizes(True)
         self.suggestions.itemActivated.connect(self._activate_item)
-        layout.addWidget(self.suggestions)
+        layout.addWidget(self.suggestions, 1)
 
         self.result = QLabel("Enter to run · ↑/↓ to pick · Esc to close")
         self.result.setObjectName("SubtitleLabel")
         layout.addWidget(self.result)
 
+        self._apps_loaded.connect(self._on_apps_loaded)
         self._update_suggestions("")
+        threading.Thread(target=lambda: self._apps_loaded.emit(discover_apps()), daemon=True).start()
+
+    def _on_apps_loaded(self, apps: list[tuple[str, str, str]]) -> None:
+        self._apps = apps
+        if self.input.text().strip():
+            self._update_suggestions(self.input.text())
 
     def _update_suggestions(self, text: str) -> None:
         self.suggestions.clear()
@@ -340,10 +351,6 @@ class AskWindow(GlassWindow):
             self.suggestions.addItem(item)
         if self.suggestions.count() > 0:
             self.suggestions.setCurrentRow(0)
-            rows = min(6, self.suggestions.count())
-            self.resize(580, 118 + rows * 32)
-        else:
-            self.resize(580, 128)
 
     def _record_history(self, entry: str) -> None:
         if not entry:
