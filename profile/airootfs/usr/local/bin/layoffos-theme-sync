@@ -146,13 +146,14 @@ def _sync() -> None:
             with plasmarc.open("w", encoding="utf-8") as fh:
                 pm.write(fh, space_around_delimiters=False)
 
-    # 7. Sync MacGoldenGate Light/Dark wallpaper variant (preserve custom non-Golden-Gate wallpapers)
-    wp_img = (
-        "file:///usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg"
+    # 7. Sync MacGoldenGate Light/Dark wallpaper (desktop + lock screen, preserving custom wallpapers)
+    wp_path = (
+        "/usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg"
         if dark
-        else "file:///usr/share/wallpapers/MacGoldenGate/contents/images/4480x3088.jpg"
+        else "/usr/share/wallpapers/MacGoldenGate/contents/images/4480x3088.jpg"
     )
-    if Path(wp_img.removeprefix("file://")).is_file():
+    wp_img = f"file://{wp_path}"
+    if Path(wp_path).is_file():
         js = f"""
         var ds = desktops();
         for (var i = 0; i < ds.length; i++) {{
@@ -169,6 +170,20 @@ def _sync() -> None:
         }}
         """
         _run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js])
+
+        lockrc = cfg / "kscreenlockerrc"
+        lk = configparser.ConfigParser(interpolation=None)
+        lk.optionxform = str
+        if lockrc.is_file():
+            lk.read(lockrc, encoding="utf-8")
+        sec = "Greeter][Wallpaper][org.kde.image][General"
+        cur_lock = lk.get(sec, "Image", fallback="")
+        if (cur_lock == "" or "MacGoldenGate" in cur_lock) and cur_lock != wp_path:
+            if not lk.has_section(sec):
+                lk.add_section(sec)
+            lk.set(sec, "Image", wp_path)
+            with lockrc.open("w", encoding="utf-8") as fh:
+                lk.write(fh, space_around_delimiters=False)
 
     # 8. Sync KWin Aurorae v2 window decoration + reconfigure KWin
     aurorae_theme = "__aurorae__svg__MacGoldenGateLiquidKde-Dark" if dark else "__aurorae__svg__MacGoldenGateLiquidKde-Light"

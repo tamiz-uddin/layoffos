@@ -1,5 +1,6 @@
 [Unit]
-Description=Sync Layoff OS Kvantum and GTK themes with KDE ColorScheme
+Description=Sync Layoff OS Fluid Glass themes across Kvantum, GTK, Plasma, Wallpaper and KWin
+After=graphical-session.target
 
 [Service]
 Type=oneshot

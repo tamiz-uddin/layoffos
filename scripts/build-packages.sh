@@ -31,14 +31,16 @@ chmod +x /usr/local/bin/logname
 chown -R builduser:builduser "$AUR_DIR"
 mkdir -p "$REPO_DIR"
 
-# 3. Build each AUR package
+# 3. Build each AUR package (rebuilds automatically whenever pkgver/pkgrel changes)
 for pkg in ttf-inter macos-golden-gate-kde calamares yay-bin; do
-  if ls "$REPO_DIR"/${pkg}-*.pkg.tar.zst &>/dev/null; then
-    log "SKIP: $pkg already built"
+  cd "$AUR_DIR/$pkg"
+  ver="$(bash -c 'source PKGBUILD && echo "${pkgver}-${pkgrel}"')"
+  if ls "$REPO_DIR"/${pkg}*-"${ver}"-*.pkg.tar.zst &>/dev/null; then
+    log "SKIP: $pkg ($ver) already built"
     continue
   fi
-  log "BUILD: $pkg"
-  cd "$AUR_DIR/$pkg"
+  log "BUILD: $pkg ($ver)"
+  rm -f "$REPO_DIR"/${pkg}-*.pkg.tar.zst "$REPO_DIR"/${pkg}-debug-*.pkg.tar.zst
   # script(1) provides a pty: the theme install scripts call `logname`,
   # which fails without a login terminal in a container.
   sudo -u builduser script -qec "makepkg -s --noconfirm --nocheck --skippgpcheck" /dev/null

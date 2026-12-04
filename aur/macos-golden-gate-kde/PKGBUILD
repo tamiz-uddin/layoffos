@@ -185,6 +185,13 @@ package() {
   # Overlay verified Golden Gate plasmoids (including Preset 2 detached-search Launcher, Control Center, Dock)
   tar --zstd -xf "${srcdir}/host-plasmoids.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
 
+  # Install Apps dock launcher desktop entry so dock pin resolves cleanly
+  if [ -f "${pkgdir}/usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/org.kde.mac-tahoe-liquid-kde.apps.desktop" ]; then
+    install -Dm644 \
+      "${pkgdir}/usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/org.kde.mac-tahoe-liquid-kde.apps.desktop" \
+      "${pkgdir}/usr/share/applications/org.kde.mac-tahoe-liquid-kde.apps.desktop"
+  fi
+
   # Denser frosted Control Center glass (#1a1b21 dark tint, 68% light / 70% dark)
   python3 - <<PYEOF
 import re
