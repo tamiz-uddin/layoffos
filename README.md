@@ -10,6 +10,8 @@
 </p>
 
 <p align="center">
+  <a href="https://tamiz-uddin.github.io/layoffos/"><strong>Website</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://sourceforge.net/projects/layoffos/files/"><strong>Download the ISO</strong></a>
   &nbsp;·&nbsp;
   <a href="#install">Install</a>
@@ -247,7 +249,7 @@ Where a change goes:
 
 ## Releasing (maintainers)
 
-Both workflows run only when started by hand. Pushing a commit releases nothing.
+All three workflows run only when started by hand. Pushing a commit releases nothing.
 
 ### Build an ISO in the cloud
 
@@ -262,6 +264,10 @@ Actions > **Build Layoff OS ISO** > Run workflow, or `gh workflow run build-iso.
 - `aur-repo/` is cached with `actions/cache@v4`, so `calamares` only compiles on a cache miss.
 - Downloaded Arch packages are cached between builds (`pacman-cache/`, trimmed to the newest version of each package).
 - The finished ISO is also kept as the workflow artifact `layoffos-iso`.
+
+### Publish the website
+
+Actions > **Publish Layoff OS website** > Run workflow, or `gh workflow run pages.yml`. It publishes `site/index.html` with the screenshots from `docs/images/` to https://tamiz-uddin.github.io/layoffos/. The page reads the newest `build-<number>` release from the GitHub API, so its download button points at the newest ISO on SourceForge without editing the page; SourceForge serves it from the mirror nearest the visitor.
 
 ### Publish updates
 
@@ -303,6 +309,7 @@ It creates an SSH key used only by CI, stores it as the `SF_SSH_KEY` secret (not
 .github/workflows/
   build-iso.yml         ISO build, GitHub Release and SourceForge upload (run by hand)
   publish-repo.yml      builds, signs and publishes the [layoffos] package repository (run by hand)
+  pages.yml             publishes the website in site/ to GitHub Pages (run by hand)
 profile/                archiso profile (the ISO definition)
   profiledef.sh         ISO metadata and branding
   packages.x86_64       package list
@@ -315,7 +322,8 @@ packages/
   layoffos-keyring/     public key(s) that sign the [layoffos] repository
 aur/                    AUR PKGBUILD sources (Calamares, Golden Gate Liquid KDE, Inter fonts)
 aur-repo/x86_64/        built packages and repo database (local pacman repo)
-docs/images/            screenshots used in this README
+docs/images/            screenshots used in this README and on the website
+site/                   the website (one HTML page; images are added by pages.yml)
 scripts/
   build-packages.sh     builds the packages inside the Arch container
   build-iso.sh          builds the final ISO inside the Arch container
