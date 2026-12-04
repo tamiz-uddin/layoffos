@@ -10,6 +10,10 @@ on:
         description: "Release tag to mirror (e.g. build-5; leave empty for latest build-*)"
         type: string
         default: ""
+      publish_huggingface:
+        description: "Upload ISO to Hugging Face Datasets"
+        type: boolean
+        default: true
       publish_sourceforge:
         description: "Upload ISO to SourceForge"
         type: boolean
@@ -172,13 +176,80 @@ jobs:
           echo "details_url=$ARCHIVE_DETAILS" >> "$GITHUB_OUTPUT"
           echo "$ARCHIVE_URL"
 
+  huggingface:
+    needs: resolve
+    if: inputs.publish_huggingface
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.upload.outputs.url }}
+      sha_url: ${{ steps.upload.outputs.sha_url }}
+      repo_url: ${{ steps.upload.outputs.repo_url }}
+    steps:
+      - name: Maximize free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+
+      - name: Download, verify & upload ISO to Hugging Face
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO: ${{ vars.HF_DATASET_REPO }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          ISO_NAME: ${{ needs.resolve.outputs.iso_name }}
+          BUILD_NUM: ${{ needs.resolve.outputs.build_num }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::HF_TOKEN secret is not set"
+            exit 1
+          fi
+          REPO_ID="${HF_REPO:-tamizrabbi/layoffos}"
+          python3 -m pip install --quiet "huggingface_hub>=0.25.0"
+
+          mkdir -p hf-stage
+          gh release download "$TAG" -D hf_dl -p "${ISO_NAME}*"
+          if [ -f "hf_dl/$ISO_NAME" ]; then
+            mv "hf_dl/$ISO_NAME" "hf-stage/$ISO_NAME"
+          else
+            cat hf_dl/"${ISO_NAME}".part* > "hf-stage/$ISO_NAME"
+          fi
+          mv "hf_dl/${ISO_NAME}.sha256" "hf-stage/${ISO_NAME}.sha256"
+          rm -rf hf_dl
+          (cd hf-stage && sha256sum -c "${ISO_NAME}.sha256")
+
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          repo_id = os.environ.get("HF_REPO") or "tamizrabbi/layoffos"
+          api.create_repo(repo_id=repo_id, repo_type="dataset", private=False, exist_ok=True)
+          api.upload_folder(
+              folder_path="hf-stage",
+              path_in_repo=f"build-{os.environ['BUILD_NUM']}",
+              repo_id=repo_id,
+              repo_type="dataset",
+              commit_message=f"Publish Layoff OS {os.environ['TAG']} ({os.environ['ISO_NAME']})",
+          )
+          PY
+          rm -rf hf-stage
+
+          HF_URL="https://huggingface.co/datasets/${REPO_ID}/resolve/main/build-${BUILD_NUM}/${ISO_NAME}?download=true"
+          HF_SHA_URL="https://huggingface.co/datasets/${REPO_ID}/resolve/main/build-${BUILD_NUM}/${ISO_NAME}.sha256?download=true"
+          HF_REPO_URL="https://huggingface.co/datasets/${REPO_ID}"
+          echo "url=$HF_URL" >> "$GITHUB_OUTPUT"
+          echo "sha_url=$HF_SHA_URL" >> "$GITHUB_OUTPUT"
+          echo "repo_url=$HF_REPO_URL" >> "$GITHUB_OUTPUT"
+          echo "$HF_URL"
+
   finalize:
-    needs: [resolve, sourceforge, archive]
+    needs: [resolve, sourceforge, archive, huggingface]
     if: |
       always() &&
       needs.resolve.result == 'success' &&
       (needs.sourceforge.result == 'success' || needs.sourceforge.result == 'skipped') &&
-      (needs.archive.result == 'success' || needs.archive.result == 'skipped')
+      (needs.archive.result == 'success' || needs.archive.result == 'skipped') &&
+      (needs.huggingface.result == 'success' || needs.huggingface.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Update GitHub Release notes with synced mirror links
@@ -190,12 +261,22 @@ jobs:
           ISO_NAME: ${{ needs.resolve.outputs.iso_name }}
           IA_URL: ${{ needs.archive.outputs.url }}
           IA_DETAILS: ${{ needs.archive.outputs.details_url }}
+          HF_URL: ${{ needs.huggingface.outputs.url }}
+          HF_REPO_URL: ${{ needs.huggingface.outputs.repo_url }}
           SF_OK: ${{ needs.sourceforge.result }}
         run: |
+          existing_body=$(gh release view "$TAG" --json body --jq '.body')
           notes="Automated cloud build of **Layoff OS (Golden Gate Edition)**.\n"
           notes+="- ISO: \`$ISO_NAME\`\n"
+          if [ -z "$HF_URL" ]; then
+            HF_URL=$(printf '%s\n' "$existing_body" | grep -oE 'https://huggingface\.co/datasets/[^[:space:])]+' | grep '/resolve/' | head -n 1 || true)
+            HF_REPO_URL=$(printf '%s\n' "$existing_body" | grep -oE 'https://huggingface\.co/datasets/[^/[:space:])]+/[^/[:space:])]+' | head -n 1 || true)
+          fi
+          if [ -n "$HF_URL" ]; then
+            notes+="- Hugging Face (fast direct ISO): $HF_URL\n"
+            [ -n "$HF_REPO_URL" ] && notes+="- Hugging Face repository: $HF_REPO_URL\n"
+          fi
           if [ -z "$IA_URL" ]; then
-            existing_body=$(gh release view "$TAG" --json body --jq '.body')
             IA_URL=$(printf '%s\n' "$existing_body" | grep -oE 'https://archive\.org/download/[^[:space:])]+\.iso' | head -n 1 || true)
             IA_DETAILS=$(printf '%s\n' "$existing_body" | grep -oE 'https://archive\.org/details/[^[:space:])]+' | head -n 1 || true)
           fi
@@ -203,7 +284,7 @@ jobs:
             notes+="- Internet Archive (direct ISO): $IA_URL\n"
             [ -n "$IA_DETAILS" ] && notes+="- Internet Archive item page (includes \`.torrent\`): $IA_DETAILS\n"
           fi
-          if [ "$SF_OK" = "success" ]; then
+          if [ "$SF_OK" = "success" ] || printf '%s\n' "$existing_body" | grep -q 'sourceforge\.net/projects/layoffos/files/build-'; then
             notes+="- SourceForge mirror: https://sourceforge.net/projects/layoffos/files/build-${BUILD_NUM}/${ISO_NAME}/download\n"
           fi
           notes+="- If split into \`.part00\`, \`.part01\`, reassemble with:\n  \`cat ${ISO_NAME}.part* > ${ISO_NAME}\`\n"

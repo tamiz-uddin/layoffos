@@ -15,6 +15,10 @@ on:
         description: "Publish ISO to GitHub Releases"
         type: boolean
         default: true
+      publish_huggingface:
+        description: "Upload the whole ISO to Hugging Face Datasets"
+        type: boolean
+        default: true
       publish_sourceforge:
         description: "Upload the whole ISO to SourceForge (sourceforge.net/projects/layoffos)"
         type: boolean
@@ -169,13 +173,14 @@ jobs:
             - Installed systems get updates from the `[layoffos]` pacman repository (the `repo` release); no reinstall needed.
           files: release-assets/*
 
-      - name: Dispatch mirror sync workflow (SourceForge & Internet Archive)
-        if: inputs.publish_release && (inputs.publish_sourceforge || inputs.publish_archive)
+      - name: Dispatch mirror sync workflow (Hugging Face, SourceForge & Internet Archive)
+        if: inputs.publish_release && (inputs.publish_huggingface || inputs.publish_sourceforge || inputs.publish_archive)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh workflow run mirror-iso.yml \
             -f tag="build-${{ github.run_number }}" \
+            -f publish_huggingface="${{ inputs.publish_huggingface }}" \
             -f publish_sourceforge="${{ inputs.publish_sourceforge }}" \
             -f publish_archive="${{ inputs.publish_archive }}"

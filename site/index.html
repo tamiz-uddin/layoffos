@@ -284,7 +284,7 @@
           Source on GitHub
         </a>
       </div>
-      <p class="cta-note"><span>Internet Archive &amp; SourceForge</span><span>x86_64</span><span>UEFI and BIOS</span></p>
+      <p class="cta-note"><span>Hugging Face, Internet Archive &amp; SourceForge</span><span>x86_64</span><span>UEFI and BIOS</span></p>
 
       <figure class="shot">
         <img src="images/desktop.jpg" width="1280" height="800" alt="The Layoff OS desktop: a menu bar across the top, calendar, clock and timer widgets on the left, a dark wave wallpaper, and the Dock at the bottom">
@@ -451,34 +451,38 @@
       <div class="download">
         <div class="kicker">Download</div>
         <h2>Get Layoff OS.</h2>
-        <p class="sub" style="margin: 0 auto;">One ISO file — choose Internet Archive or SourceForge, whichever is faster for you.</p>
+        <p class="sub" style="margin: 0 auto;">One ISO file — choose Hugging Face (fastest single-file CDN), Internet Archive, or SourceForge.</p>
         <div class="meta">
           <span>Version <b data-version>latest build</b></span>
           <span>Released <b data-date>recently</b></span>
-          <span>Size <b data-size>about 2.7 GB</b></span>
+          <span>Size <b data-size>about 2.8 GB</b></span>
           <span>Architecture <b>x86_64</b></span>
         </div>
         <div class="cta" style="margin-top: 0">
-          <a class="btn btn-primary" data-archive-download href="https://archive.org/search?query=layoffos">
+          <a class="btn btn-primary" data-hf-download href="https://huggingface.co/datasets/tamizrabbi/layoffos">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
-            Download from Internet Archive
+            Download from Hugging Face (Fast CDN)
+          </a>
+          <a class="btn btn-ghost" data-archive-download href="https://archive.org/search?query=layoffos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+            Internet Archive
           </a>
           <a class="btn btn-ghost" data-sf-download href="https://sourceforge.net/projects/layoffos/files/latest/download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
-            Download from SourceForge
+            SourceForge
           </a>
         </div>
 
         <div class="alt">
           <article class="card">
             <h3 style="margin-top:0">Check the download</h3>
-            <p>Save the checksum (<a data-archive-sha href="https://archive.org/search?query=layoffos">Internet Archive</a> · <a data-sf-sha href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>) next to the ISO, then run:</p>
+            <p>Save the checksum (<a data-hf-sha href="https://huggingface.co/datasets/tamizrabbi/layoffos">Hugging Face</a> · <a data-archive-sha href="https://archive.org/search?query=layoffos">Internet Archive</a> · <a data-sf-sha href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>) next to the ISO, then run:</p>
             <pre>sha256sum -c layoffos-*.iso.sha256</pre>
             <p style="margin-top:10px">It should print <code>OK</code>.</p>
           </article>
           <article class="card">
             <h3 style="margin-top:0">Other &amp; faster downloads</h3>
-            <p>Browse <a data-archive-details href="https://archive.org/search?query=layoffos">Internet Archive</a> (includes <code>.torrent</code>) or <a href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>, or use 16-thread <code>aria2c</code> in the <a href="install.html#download-verify">Install Guide</a>. <a data-release href="https://github.com/tamiz-uddin/layoffos/releases">GitHub Releases</a> has the same ISO in two parts:</p>
+            <p>Browse <a data-hf-repo href="https://huggingface.co/datasets/tamizrabbi/layoffos">Hugging Face</a>, <a data-archive-details href="https://archive.org/search?query=layoffos">Internet Archive</a> (<code>.torrent</code>), or <a href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>, or use 16-thread <code>aria2c</code> in the <a href="install.html#download-verify">Install Guide</a>. <a data-release href="https://github.com/tamiz-uddin/layoffos/releases">GitHub Releases</a> has the same ISO in two parts:</p>
             <pre>cat layoffos-*.iso.part* &gt; layoffos.iso</pre>
           </article>
         </div>
@@ -558,6 +562,8 @@
           r.assets.some(function (a) { return /\.iso\.sha256$/.test(a.name); });
       };
       var rel = releases.find(function (r) {
+        return isBuild(r) && /https:\/\/huggingface\.co\/datasets\//.test(r.body || "");
+      }) || releases.find(function (r) {
         return isBuild(r) && /https:\/\/archive\.org\/download\//.test(r.body || "");
       }) || releases.find(isBuild);
       if (!rel) return;
@@ -570,11 +576,22 @@
       var sf = "https://sourceforge.net/projects/layoffos/files/" + rel.tag_name + "/";
       var sfIso = sf + iso + "/download";
       var sfSha = sf + sha.name + "/download";
-      var archiveMatch = (rel.body || "").match(/https:\/\/archive\.org\/download\/[^\s)]+\.iso/);
+      var body = rel.body || "";
+      var hfMatch = body.match(/https:\/\/huggingface\.co\/datasets\/[^\s)]+\/resolve\/[^\s)]+/);
+      var hfUrl = hfMatch ? hfMatch[0] : "";
+      var hfSha = hfUrl ? hfUrl.replace(/\.iso(\?.*)?$/, ".iso.sha256$1") : "";
+      var hfRepoMatch = body.match(/https:\/\/huggingface\.co\/datasets\/[^/\s)]+\/[^/\s)]+/);
+      var hfRepo = hfRepoMatch ? hfRepoMatch[0] : "https://huggingface.co/datasets/tamizrabbi/layoffos";
+      var archiveMatch = body.match(/https:\/\/archive\.org\/download\/[^\s)]+\.iso/);
       var archiveUrl = archiveMatch ? archiveMatch[0] : "";
       var archiveSha = archiveUrl ? archiveUrl + ".sha256" : "";
       var archiveDetails = archiveUrl ? archiveUrl.replace("/download/", "/details/").replace(/\/[^/]+$/, "") : "";
 
+      if (hfUrl) {
+        setAll("[data-hf-download]", function (a) { a.href = hfUrl; });
+        setAll("[data-hf-sha]", function (a) { a.href = hfSha; });
+      }
+      setAll("[data-hf-repo]", function (a) { a.href = hfRepo; });
       setAll("[data-sf-download]", function (a) { a.href = sfIso; });
       setAll("[data-sf-sha]", function (a) { a.href = sfSha; });
       if (archiveUrl) {

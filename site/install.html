@@ -301,15 +301,16 @@
     <div class="wrap">
       <div class="kicker">Phase 1</div>
       <h2>Download fast &amp; verify the ISO.</h2>
-      <p class="sub">Choose Internet Archive, SourceForge, or use multi-connection CLI tools for full bandwidth.</p>
+      <p class="sub">Choose Hugging Face (fastest single-file CDN), Internet Archive, SourceForge, or use 16-connection <code>aria2c</code> across mirrors.</p>
       <div class="grid grid-2">
         <article class="card">
           <div class="step-num">1A</div>
           <h3>Mirror download (or 16-thread <code>aria2c</code>)</h3>
-          <p>Browser downloads usually open 1–2 connections. For maximum speed, pull simultaneously from both mirrors with <code>aria2c</code> (or grab the <code>.torrent</code> from Internet Archive):</p>
+          <p>Pull simultaneously from Hugging Face, Internet Archive, and SourceForge with <code>aria2c</code> (or grab the <code>.torrent</code> from Internet Archive):</p>
           <pre data-aria2-cmd>aria2c -x 16 -s 16 -k 1M -c \
-  "https://archive.org/download/layoffos-build-4/layoffos-2026.12.04-x86_64.iso" \
-  "https://sourceforge.net/projects/layoffos/files/build-4/layoffos-2026.12.04-x86_64.iso/download"</pre>
+  "https://huggingface.co/datasets/tamizrabbi/layoffos/resolve/main/build-5/layoffos-2026.12.04-x86_64.iso?download=true" \
+  "https://archive.org/download/layoffos-build-5/layoffos-2026.12.04-x86_64.iso" \
+  "https://sourceforge.net/projects/layoffos/files/build-5/layoffos-2026.12.04-x86_64.iso/download"</pre>
           <p style="margin-top:12px">Or fetch from GitHub CDN parts directly with <code>gh</code>:</p>
           <pre>gh release download -R tamiz-uddin/layoffos
 cat layoffos-*.iso.part* &gt; layoffos.iso</pre>
@@ -590,22 +591,27 @@ sync</pre>
           r.assets.some(function (a) { return /\.iso\.sha256$/.test(a.name); });
       };
       var rel = releases.find(function (r) {
+        return isBuild(r) && /https:\/\/huggingface\.co\/datasets\//.test(r.body || "");
+      }) || releases.find(function (r) {
         return isBuild(r) && /https:\/\/archive\.org\/download\//.test(r.body || "");
       }) || releases.find(isBuild);
       if (!rel) return;
       var sha = rel.assets.find(function (a) { return /\.iso\.sha256$/.test(a.name); });
       var iso = sha.name.replace(/\.sha256$/, "");
       var num = rel.tag_name.replace("build-", "");
+      var body = rel.body || "";
+      var hfMatch = body.match(/https:\/\/huggingface\.co\/datasets\/[^\s)]+\/resolve\/[^\s)]+/);
+      var hfUrl = hfMatch ? hfMatch[0] : "";
       var sfIso = "https://sourceforge.net/projects/layoffos/files/" + rel.tag_name + "/" + iso + "/download";
-      var archiveMatch = (rel.body || "").match(/https:\/\/archive\.org\/download\/[^\s)]+\.iso/);
+      var archiveMatch = body.match(/https:\/\/archive\.org\/download\/[^\s)]+\.iso/);
       var archiveUrl = archiveMatch ? archiveMatch[0] : "";
       document.querySelectorAll("[data-build-label]").forEach(function (el) {
         el.textContent = "Golden Gate Edition · Build " + num + " Guide";
       });
-      if (archiveUrl) {
+      var mirrors = [hfUrl, archiveUrl, sfIso].filter(Boolean);
+      if (mirrors.length) {
         document.querySelectorAll("[data-aria2-cmd]").forEach(function (el) {
-          el.textContent =
-            "aria2c -x 16 -s 16 -k 1M -c \\\n  \"" + archiveUrl + "\" \\\n  \"" + sfIso + "\"";
+          el.textContent = "aria2c -x 16 -s 16 -k 1M -c \\\n  " + mirrors.map(function (u) { return "\"" + u + "\""; }).join(" \\\n  ");
         });
       }
     })
