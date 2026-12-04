@@ -150,7 +150,7 @@ plugin=org.kde.mac.tahoe.liquid.icontasks
 
 [Containments][3][Applets][31][Configuration][General]
 appsPinInitialized=true
-dockPresetRevision=2
+dockPresetRevision=3
 highlightWindows=true
 launchers=applications:org.kde.dolphin.desktop,applications:org.kde.mac-tahoe-liquid-kde.apps.desktop,applications:firefox.desktop,applications:org.kde.konsole.desktop,applications:org.kde.gwenview.desktop,applications:org.kde.okular.desktop,applications:systemsettings.desktop,applications:layoffos-about.desktop,applications:calamares-layoffos.desktop
 macOSDockIcons=true
@@ -180,6 +180,6 @@ Applets=30,31,32,33,34
 alignment=1
 floating=true
 height=68
-hiding=0
+hiding=2
 lengthMode=fit
 location=4

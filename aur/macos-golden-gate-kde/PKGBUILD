@@ -1,7 +1,7 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=5
+pkgrel=6
 pkgdesc="macOS 27 Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
@@ -61,12 +61,15 @@ source=(
   'golden-gate-source.tar.zst'
   'KDE-Rounded-Corners-0.11.0.tar.gz::https://github.com/matinlotfali/KDE-Rounded-Corners/archive/refs/tags/v0.11.0.tar.gz'
   'liquidglass-kde-widgets.tar.zst::https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/raw/d811917b7b4df83bd2b06470607580e92341a800/src/offline/desktop-widgets/liquidglass-kde-widgets.tar.zst'
+  'host-plasmoids.tar.zst'
   'wallpaper-light.jpg'
   'wallpaper-dark.jpg'
 )
+noextract=('host-plasmoids.tar.zst')
 sha256sums=(
   'SKIP'
   '73833c9835262ad212075539edad771af75adc5be62ef027e55e09da2b97f0cb'
+  'SKIP'
   'SKIP'
   'SKIP'
   'SKIP'
@@ -179,6 +182,8 @@ package() {
     cp -a "$p" "${pkgdir}/usr/share/plasma/plasmoids/"
   done
   tar --zstd -xf "${srcdir}/liquidglass-kde-widgets.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
+  # Overlay verified Golden Gate plasmoids (including Preset 2 detached-search Launcher, Control Center, Dock)
+  tar --zstd -xf "${srcdir}/host-plasmoids.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
 
   # Denser frosted Control Center glass (#1a1b21 dark tint, 68% light / 70% dark)
   python3 - <<PYEOF
