@@ -212,51 +212,101 @@ PYEOF
 
   chmod -R a+rX "${pkgdir}/usr/share/plasma/plasmoids"
 
-  # Install Plasma desktop themes (Light & Dark)
+  # Install Plasma desktop themes (Light & Dark) with true Pure Fluid Glass SVGs & Layoff OS branding
   install -d "${pkgdir}/usr/share/plasma/desktoptheme"
   cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/plasma/desktoptheme/"
   cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/plasma/desktoptheme/"
 
-  # Install Look-and-Feel packages under their KPlugin.Id (Light & Dark) with Golden Gate branding
+  # Install Look-and-Feel packages under their KPlugin.Id (Light & Dark) with Layoff OS Fluid Glass branding
   install -d "${pkgdir}/usr/share/plasma/look-and-feel"
   cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Light" \
     "${pkgdir}/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.light"
   cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Dark" \
     "${pkgdir}/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark"
 
-  # Install Color Schemes (Light & Dark)
+  # Install Color Schemes (Light & Dark) branded as Layoff OS Fluid Glass
   install -d "${pkgdir}/usr/share/color-schemes"
   cp -a "${srcdir}/src/offline/color-schemes/"MacTahoeLiquidKde*.colors "${pkgdir}/usr/share/color-schemes/"
 
-  # Assemble MacGoldenGate Aurorae window decorations (Light & Dark)
+  # Assemble Aurorae window decorations (Light & Dark), apply Pure Fluid Glass SVGs, and brand all themes
   install -d "${pkgdir}/usr/share/aurorae/themes"
   PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
+import gzip
 import json
+import re
 from pathlib import Path
+import glass_surfaces
 import window_controls
 import theme_switch
 
 theme_switch.default_wallpaper = lambda: "MacGoldenGate"
 
+# 1. Apply Golden Gate Pure Fluid Glass surfaces to Plasma desktop themes + dock panel-background.svgz
+svg_op_re = re.compile(r"opacity:(0\.585|0\.(0[5-9]|[1-8][0-9]|9[0-5]));fill")
+for mode, panel_op in (("Light", "0.22"), ("Dark", "0.12")):
+    tdir = Path("${pkgdir}/usr/share/plasma/desktoptheme") / f"MacTahoeLiquidKde-{mode}"
+    glass_surfaces.apply_plasma_surface_defaults(tdir)
+    pbg = tdir / "widgets" / "panel-background.svgz"
+    if pbg.is_file():
+        svg_txt = gzip.decompress(pbg.read_bytes()).decode("utf-8")
+        svg_txt = svg_op_re.sub(f"opacity:{panel_op};fill", svg_txt)
+        pbg.write_bytes(gzip.compress(svg_txt.encode("utf-8"), mtime=0))
+    meta = tdir / "metadata.json"
+    if meta.is_file():
+        d = json.loads(meta.read_text(encoding="utf-8"))
+        kp = d.setdefault("KPlugin", {})
+        for k in list(kp.keys()):
+            if k.startswith("Name") or k.startswith("Description"):
+                del kp[k]
+        kp["Name"] = f"Layoff OS Fluid Glass {mode}"
+        kp["Description"] = f"Layoff OS Pure Fluid Glass {mode} Plasma theme by Tamiz Uddin"
+        kp["Authors"] = [{"Name": "Tamiz Uddin"}]
+        kp["Website"] = "https://tamiz.pro"
+        meta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+# 2. Brand Color Schemes
+for mode in ("Light", "Dark"):
+    cf = Path("${pkgdir}/usr/share/color-schemes") / f"MacTahoeLiquidKde{mode}.colors"
+    if cf.is_file():
+        txt = cf.read_text(encoding="utf-8")
+        txt = re.sub(r"^Name=.*$", f"Name=Layoff OS Fluid Glass {mode}", txt, flags=re.M)
+        cf.write_text(txt, encoding="utf-8")
+
+# 3. Assemble & brand Aurorae v2 window decorations
 src = Path("${srcdir}/src/offline/aurorae")
 dest = Path("${pkgdir}/usr/share/aurorae/themes")
 for mode in ("Light", "Dark"):
-    window_controls.assemble_aurorae(src, dest / f"MacGoldenGateLiquidKde-{mode}", mode, "MacGoldenGate")
+    adir = dest / f"MacGoldenGateLiquidKde-{mode}"
+    window_controls.assemble_aurorae(src, adir, mode, "MacGoldenGate")
+    ameta = adir / "metadata.json"
+    if ameta.is_file():
+        d = json.loads(ameta.read_text(encoding="utf-8"))
+        kp = d.setdefault("KPlugin", {})
+        kp["Name"] = f"Layoff OS Fluid Glass {mode}"
+        kp["Description"] = f"Layoff OS Pure Fluid Glass {mode} window decoration"
+        kp["Authors"] = [{"Name": "Tamiz Uddin"}]
+        kp["Website"] = "https://tamiz.pro"
+        ameta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+# 4. Brand & harden Look-and-Feel packages
 laf_root = Path("${pkgdir}/usr/share/plasma/look-and-feel")
-for laf_id in ("org.kde.mac-tahoe-liquid-kde.light", "org.kde.mac-tahoe-liquid-kde.dark"):
+for laf_id, mode in (("org.kde.mac-tahoe-liquid-kde.light", "Light"), ("org.kde.mac-tahoe-liquid-kde.dark", "Dark")):
     laf_dir = laf_root / laf_id
     meta = laf_dir / "metadata.json"
     if meta.is_file():
         data = json.loads(meta.read_text(encoding="utf-8"))
-        plugin = data.get("KPlugin", {})
+        plugin = data.setdefault("KPlugin", {})
         for key in list(plugin.keys()):
-            if key.split("[", 1)[0] in ("Name", "Description") and isinstance(plugin[key], str):
-                plugin[key] = plugin[key].replace("MacTahoe", "Golden Gate").replace("Tahoe", "Golden Gate")
+            if key.startswith("Name") or key.startswith("Description"):
+                del plugin[key]
+        plugin["Name"] = f"Layoff OS Fluid Glass {mode}"
+        plugin["Description"] = f"Layoff OS Pure Fluid Glass {mode} Global Theme by Tamiz Uddin"
+        plugin["Authors"] = [{"Name": "Tamiz Uddin"}]
+        plugin["Website"] = "https://tamiz.pro"
         meta.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     window_controls.apply_global_theme(laf_dir)
 
-    # Harden L&F defaults (aurorae.v2 + MacGoldenGate decorations) and desktop-layout.js (no fatal throw)
+    # Harden L&F defaults (aurorae.v2 + Layoff OS Fluid Glass decorations) and desktop-layout.js (no fatal throw)
     defaults_f = laf_dir / "contents" / "defaults"
     if defaults_f.is_file():
         dt = defaults_f.read_text(encoding="utf-8")
@@ -294,9 +344,16 @@ PYEOF
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark/mac-tahoe-liquid-kdeFinderDark.kvconfig"
   cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark.svg" \
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark/mac-tahoe-liquid-kdeFinderDark.svg"
-  python3 - <<PYEOF
+  PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
 import re
 from pathlib import Path
+import glass_surfaces
+import theme_switch
+
+theme_switch.default_wallpaper = lambda: "MacGoldenGate"
+for svg in Path("${pkgdir}/usr/share/Kvantum").rglob("*.svg"):
+    glass_surfaces.apply_kvantum_surface_defaults(svg)
+
 for kv in Path("${pkgdir}/usr/share/Kvantum").rglob("*.kvconfig"):
     txt = kv.read_text(encoding="utf-8")
     txt = re.sub(r'^translucent_windows=.*$', 'translucent_windows=true', txt, flags=re.M)
@@ -384,12 +441,15 @@ new = '    base = data_home / "wallpapers"\n    if not (base / "MacGoldenGate").
 assert old in text, "Expected wallpaper base line not found"
 text = text.replace(old, new, 1)
 
-# Post-switch panel health guard: restore top bar / dock if plasmashell drops them
+# Post-switch panel & theme health guard: sync all layers and keep dock pure glass
 guard_target = "    _restore_own_compiled_effects()\n    return config_ok"
 guard_repl = (
     "    _restore_own_compiled_effects()\n"
-    "    if context not in ('install', 'sync') and Path('/usr/local/bin/layoffos-restore-panels').is_file():\n"
-    "        subprocess.run(['/usr/local/bin/layoffos-restore-panels'], check=False)\n"
+    "    if context not in ('install', 'sync'):\n"
+    "        if Path('/usr/local/bin/layoffos-theme-sync').is_file():\n"
+    "            subprocess.run(['/usr/local/bin/layoffos-theme-sync'], check=False)\n"
+    "        if Path('/usr/local/bin/layoffos-restore-panels').is_file():\n"
+    "            subprocess.run(['/usr/local/bin/layoffos-restore-panels'], check=False)\n"
     "    return config_ok"
 )
 assert guard_target in text, "Expected _restore_own_compiled_effects anchor not found"

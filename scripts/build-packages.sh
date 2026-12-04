@@ -32,7 +32,7 @@ chown -R builduser:builduser "$AUR_DIR"
 mkdir -p "$REPO_DIR"
 
 # 3. Build each AUR package
-for pkg in ttf-inter macos-golden-gate-kde calamares; do
+for pkg in ttf-inter macos-golden-gate-kde calamares yay-bin; do
   if ls "$REPO_DIR"/${pkg}-*.pkg.tar.zst &>/dev/null; then
     log "SKIP: $pkg already built"
     continue

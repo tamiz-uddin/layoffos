@@ -81,6 +81,9 @@ gptfdisk
 # --- Installer + macOS 27 Golden Gate Liquid Glass theming (local layoffos repo) ---
 calamares
 macos-golden-gate-kde
+yay-bin
+base-devel
+git
 qt6-tools
 plasma5support
 python

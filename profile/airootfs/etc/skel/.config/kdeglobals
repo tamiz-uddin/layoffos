@@ -1,6 +1,6 @@
 [KDE]
 AnimationDurationFactor=0.85
-LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark
+LookAndFeelPackage=org.kde.breezedark.desktop
 SingleClick=false
 widgetStyle=MacTahoe
 
@@ -15,7 +15,7 @@ taskbarFont=SF Pro Text,10,-1,5,50,0,0,0,0,0
 toolBarFont=SF Pro Text,10,-1,5,50,0,0,0,0,0
 
 [Icons]
-Theme=MacTahoeLiquidKde-Icons-Regular-Dark
+Theme=MacTahoeLiquidKde-Icons-dark
 
 [MacTahoeLiquidKde]
 GlassOpacity=65
