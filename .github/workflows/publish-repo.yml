@@ -8,16 +8,10 @@ name: Publish Layoff OS package repository
 #   LAYOFFOS_GPG_KEY_ID       its full 40-character fingerprint
 # The key must not have a passphrase; use a dedicated signing key for this.
 
+# Runs only when started by hand (Actions > Publish Layoff OS package
+# repository > Run workflow, or: gh workflow run publish-repo.yml), so a push
+# never releases an update by itself.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "packages/**"
-      - "aur/**"
-      - "scripts/build-packages.sh"
-      - "scripts/publish-repo.sh"
-      - "scripts/enable-updates.sh"
-      - ".github/workflows/publish-repo.yml"
   workflow_dispatch:
 
 permissions:

@@ -7,7 +7,7 @@ A premium, "Golden Gate Liquid Glass"-styled Arch Linux distribution with a KDE 
 ```
 .github/workflows/
   build-iso.yml       Manual GitHub Actions cloud ISO build & release workflow
-  publish-repo.yml    builds, signs and publishes the [layoffos] package repository on push
+  publish-repo.yml    builds, signs and publishes the [layoffos] package repository (run by hand)
 profile/              archiso profile (the ISO definition)
   profiledef.sh       ISO metadata / branding
   packages.x86_64     package list
@@ -164,13 +164,13 @@ Everything Layoff OS-specific on an installed system comes from the `layoffos-ba
 Installed systems get Layoff OS changes the same way as Arch updates: `sudo pacman -Syu` or the Software Update app.
 
 ```
-push to main ─► publish-repo.yml: build + sign ─► GitHub Release "repo" (the [layoffos] repository)
+Run workflow ─► publish-repo.yml: build + sign ─► GitHub Release "repo" (the [layoffos] repository)
                                                         │
  installed system: layoffos-update-check.timer (hourly) ─► notification ─► Software Update ─► pacman -Syu
 ```
 
 - `packages/layoffos-base` and `packages/layoffos-keyring` get a new version on every commit that changes them, so there is no version to bump.
-- `.github/workflows/publish-repo.yml` runs on pushes that touch `packages/`, `aur/` or the repo scripts. It builds with `scripts/build-packages.sh`, signs every package and the database, and uploads them to the `repo` release with `scripts/publish-repo.sh`. The previous version of each package stays available for rollback (`sudo pacman -U <url>`).
+- `.github/workflows/publish-repo.yml` runs only when started by hand: Actions > "Publish Layoff OS package repository" > Run workflow, or `gh workflow run publish-repo.yml`. Pushing alone releases nothing. It builds with `scripts/build-packages.sh`, signs every package and the database, and uploads them to the `repo` release with `scripts/publish-repo.sh`. The previous version of each package stays available for rollback (`sudo pacman -U <url>`).
 - ISOs built after the signing key is exported include `layoffos-keyring` and this in `/etc/pacman.conf`:
   ```ini
   [layoffos]
@@ -187,7 +187,7 @@ Use a dedicated key for this, without a passphrase (CI signs unattended). On you
 bash scripts/setup-signing-key.sh
 ```
 
-It creates the key in your GnuPG keyring, writes the public key into `packages/layoffos-keyring/`, sets the `LAYOFFOS_GPG_PRIVATE_KEY` and `LAYOFFOS_GPG_KEY_ID` secrets (the secret key goes from `gpg` straight into `gh secret set`, never to a file or the screen) and puts the fingerprint below. Then commit `packages/layoffos-keyring` and `README.md` and push: the publish workflow starts by itself. Keep an offline backup of the secret key and its revocation certificate (`~/.gnupg/openpgp-revocs.d/`).
+It creates the key in your GnuPG keyring, writes the public key into `packages/layoffos-keyring/`, sets the `LAYOFFOS_GPG_PRIVATE_KEY` and `LAYOFFOS_GPG_KEY_ID` secrets (the secret key goes from `gpg` straight into `gh secret set`, never to a file or the screen) and puts the fingerprint below. Then commit `packages/layoffos-keyring` and `README.md` and push, then run the publish workflow. Keep an offline backup of the secret key and its revocation certificate (`~/.gnupg/openpgp-revocs.d/`).
 
 Publish the fingerprint here so people can check it when they run `enable-updates.sh`:
 

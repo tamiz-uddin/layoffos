@@ -56,9 +56,10 @@ Back up, offline (not in the repository):
   gpg --armor --export-secret-keys $fpr > layoffos-signing-key.asc
   and the revocation certificate in ~/.gnupg/openpgp-revocs.d/$fpr.rev
 
-Then commit and push; the "Publish Layoff OS package repository" workflow
-starts by itself:
+Then commit, push and start the "Publish Layoff OS package repository"
+workflow:
   git add packages/layoffos-keyring README.md
   git commit -m "Add repository signing key"
   git push
+  gh workflow run publish-repo.yml
 EOF
