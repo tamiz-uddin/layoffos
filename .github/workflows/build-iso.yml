@@ -43,6 +43,11 @@ jobs:
           python3 -m pip install --quiet pyyaml
           python3 -c 'import glob, sys, yaml; [yaml.safe_load(open(f)) for f in glob.glob("profile/airootfs/etc/calamares/**/*.conf", recursive=True)]; print("ok")'
 
+      - name: Calamares branding has the sections Calamares requires
+        run: |
+          # Calamares exits at startup unless strings, images and style are maps.
+          python3 -c 'import sys, yaml; d = yaml.safe_load(open("profile/airootfs/etc/calamares/branding/layoffos/branding.desc")); bad = [k for k in ("strings", "images", "style") if not isinstance(d.get(k), dict)]; sys.exit("not a map: " + ", ".join(bad)) if bad else print("ok")'
+
   build-iso:
     needs: lint
     runs-on: ubuntu-latest
@@ -99,7 +104,8 @@ jobs:
           ISO_PATH=$(ls out/*.iso | head -n 1)
           ISO_NAME=$(basename "$ISO_PATH")
           ISO_SIZE=$(stat -c%s "$ISO_PATH")
-          sha256sum "$ISO_PATH" > "release-assets/${ISO_NAME}.sha256"
+          # Bare file name, so `sha256sum -c` works next to the download.
+          (cd "$(dirname "$ISO_PATH")" && sha256sum "$ISO_NAME") > "release-assets/${ISO_NAME}.sha256"
 
           # GitHub Releases limit per file is 2 GiB (2147483648 bytes)
           if [ "$ISO_SIZE" -gt 2000000000 ]; then
@@ -123,4 +129,6 @@ jobs:
             - ISO: `${{ steps.prep.outputs.iso_name }}`
             - If split into `.part00`, `.part01`, reassemble with:
               `cat ${{ steps.prep.outputs.iso_name }}.part* > ${{ steps.prep.outputs.iso_name }}`
+            - Check the download: `sha256sum -c ${{ steps.prep.outputs.iso_name }}.sha256`
+            - Installed systems get updates from the `[layoffos]` pacman repository (the `repo` release); no reinstall needed.
           files: release-assets/*

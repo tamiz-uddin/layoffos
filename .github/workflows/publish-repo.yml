@@ -61,7 +61,10 @@ jobs:
             repo-
 
       - name: Start Arch build container
-        run: docker run -d --name layoffos-build -v "$PWD:/work" archlinux:latest tail -f /dev/null
+        # Privileged like the ISO job: pacman's download sandbox (Landlock)
+        # can fail in an unprivileged container. The runner VM is discarded
+        # after the job.
+        run: docker run -d --privileged --name layoffos-build -v "$PWD:/work" archlinux:latest tail -f /dev/null
 
       - name: Import signing key
         env:

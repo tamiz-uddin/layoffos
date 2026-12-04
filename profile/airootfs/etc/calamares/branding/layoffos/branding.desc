@@ -1,19 +1,42 @@
 ---
+# Calamares branding for Layoff OS. Format: Calamares 3.4
+# (src/branding/default/branding.desc). strings, images and style must be
+# maps: Calamares stops at startup ("FATAL ... invalid node") otherwise.
 componentName: layoffos
-productName: Layoff OS
-version: "1.0"
-shortProductName: Layoff
-versionedName: Layoff OS 1.0
-productUrl: https://tamiz.pro
-supportUrl: https://tamiz.pro
-knownIssuesUrl: https://tamiz.pro
-releaseNotesUrl: https://tamiz.pro
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,600px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         Layoff OS
+    shortProductName:    Layoff
+    version:             "1.0"
+    shortVersion:        "1.0"
+    versionedName:       Layoff OS 1.0
+    shortVersionedName:  Layoff 1.0
+    # Menu entry name in GRUB (GRUB_DISTRIBUTOR, written by grubcfg).
+    bootloaderEntryName: Layoff OS
+    productUrl:          https://tamiz.pro
+    supportUrl:          https://tamiz.pro
+    knownIssuesUrl:      https://tamiz.pro
+    releaseNotesUrl:     https://tamiz.pro
+
 images:
-  - logo.png
-  - product.png
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "product.png"
+
 style:
-  sidebarBackground: "#14161a"
-  sidebarText: "#e6e6e6"
-  sidebarTextHighlight: "#3daee9"
-  sidebarTextSelect: "#ffffff"
+    SidebarBackground:        "#14161a"
+    SidebarText:              "#e6e6e6"
+    SidebarTextCurrent:       "#ffffff"
+    SidebarBackgroundCurrent: "#3daee9"
+
+# slideshow.qml is a plain QML item, so API 1 (loaded when installing starts).
 slideshow: "slideshow.qml"
+slideshowAPI: 1
