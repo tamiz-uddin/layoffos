@@ -42,6 +42,8 @@ systemctl enable bluetooth.service
 systemctl enable systemd-timesyncd.service
 systemctl enable earlyoom.service
 systemctl enable power-profiles-daemon.service
+systemctl enable thermald.service
+systemctl disable NetworkManager-wait-online.service || true
 systemctl enable fstrim.timer
 systemctl enable paccache.timer
 

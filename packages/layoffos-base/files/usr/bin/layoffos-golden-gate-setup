@@ -43,7 +43,6 @@ fi
 systemctl --user enable --now layoffos-theme-sync.path >/dev/null 2>&1 || true
 /usr/bin/layoffos-theme-sync || true
 /usr/bin/layoffos-restore-panels || true
-qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
 
 if [ ! -f "$MARKER" ]; then
     mkdir -p "$(dirname "$MARKER")"
