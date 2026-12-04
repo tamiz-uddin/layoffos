@@ -1,0 +1,87 @@
+name: Publish Layoff OS package repository
+
+# Builds the [layoffos] packages, signs them and publishes them as the assets
+# of the "repo" GitHub Release, where installed systems fetch updates from.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   LAYOFFOS_GPG_PRIVATE_KEY  ASCII-armoured secret key (gpg --armor --export-secret-keys <fpr>)
+#   LAYOFFOS_GPG_KEY_ID       its full 40-character fingerprint
+# The key must not have a passphrase; use a dedicated signing key for this.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/**"
+      - "aur/**"
+      - "scripts/build-packages.sh"
+      - "scripts/publish-repo.sh"
+      - "scripts/enable-updates.sh"
+      - ".github/workflows/publish-repo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-repo
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Full history: package versions are <date>.r<commit count>.
+          fetch-depth: 0
+
+      - name: Check signing secrets and public key
+        env:
+          KEY: ${{ secrets.LAYOFFOS_GPG_PRIVATE_KEY }}
+          KEY_ID: ${{ secrets.LAYOFFOS_GPG_KEY_ID }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$KEY_ID" ]; then
+            echo "::error::LAYOFFOS_GPG_PRIVATE_KEY / LAYOFFOS_GPG_KEY_ID secrets are not set; nothing is published unsigned."
+            exit 1
+          fi
+          if [ ! -s packages/layoffos-keyring/layoffos.gpg ]; then
+            echo "::error::packages/layoffos-keyring/layoffos.gpg is missing: run scripts/export-signing-key.sh and commit it."
+            exit 1
+          fi
+
+      - name: Cache built AUR packages
+        uses: actions/cache@v4
+        with:
+          path: aur-repo
+          key: repo-${{ hashFiles('aur/*/PKGBUILD') }}-${{ github.sha }}
+          restore-keys: |
+            repo-${{ hashFiles('aur/*/PKGBUILD') }}-
+            repo-
+
+      - name: Start Arch build container
+        run: docker run -d --name layoffos-build -v "$PWD:/work" archlinux:latest tail -f /dev/null
+
+      - name: Import signing key
+        env:
+          KEY: ${{ secrets.LAYOFFOS_GPG_PRIVATE_KEY }}
+        run: |
+          docker exec layoffos-build pacman -Sy --noconfirm --needed gnupg >/dev/null
+          printf '%s\n' "$KEY" | docker exec -i layoffos-build gpg --batch --import 2>&1 | grep -v -i 'secret key' || true
+
+      - name: Build and sign packages
+        env:
+          KEY_ID: ${{ secrets.LAYOFFOS_GPG_KEY_ID }}
+        run: |
+          docker exec -e LAYOFFOS_SIGN_KEY="$KEY_ID" layoffos-build bash /work/scripts/build-packages.sh
+          sudo chown -R "$(id -u):$(id -g)" aur-repo
+
+      - name: Publish to the "repo" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-repo.sh
+
+      - name: Remove signing key from the container
+        if: always()
+        run: docker rm -f layoffos-build || true

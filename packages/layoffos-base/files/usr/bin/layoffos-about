@@ -94,7 +94,7 @@ class AboutWindow(GlassWindow):
         self.btn_glass = QPushButton("Liquid Glass…")
         self.btn_light.clicked.connect(lambda: self._switch_theme("light"))
         self.btn_dark.clicked.connect(lambda: self._switch_theme("dark"))
-        self.btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/local/bin/layoffos-glass"]))
+        self.btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-glass"]))
         theme_row.addWidget(self.btn_light)
         theme_row.addWidget(self.btn_dark)
         theme_row.addWidget(self.btn_glass)
@@ -108,7 +108,7 @@ class AboutWindow(GlassWindow):
             btn_install.clicked.connect(lambda: subprocess.Popen(["pkexec", "/usr/bin/calamares"]))
             actions.addWidget(btn_install)
         btn_update = QPushButton("Software Update…")
-        btn_update.clicked.connect(lambda: subprocess.Popen(["/usr/local/bin/layoffos-updater"]))
+        btn_update.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-updater"]))
         actions.addWidget(btn_update)
         root.addLayout(actions)
 

@@ -208,8 +208,8 @@ def _sync() -> None:
         # Let plasmashell settle after desktop theme reload, then re-lock Fluid Glass dock & top bar
         if plasma_changed:
             time.sleep(0.4)
-        if Path("/usr/local/bin/layoffos-restore-panels").is_file():
-            _run(["/usr/local/bin/layoffos-restore-panels"])
+        if Path("/usr/bin/layoffos-restore-panels").is_file():
+            _run(["/usr/bin/layoffos-restore-panels"])
         _run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])
 
 

@@ -5,6 +5,7 @@
 Operation = Install
 Operation = Upgrade
 Type = Package
+Target = layoffos-base
 Target = filesystem
 Target = plasma-workspace
 Target = plasma-desktop

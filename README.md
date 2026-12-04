@@ -7,17 +7,25 @@ A premium, "Golden Gate Liquid Glass"-styled Arch Linux distribution with a KDE 
 ```
 .github/workflows/
   build-iso.yml       Manual GitHub Actions cloud ISO build & release workflow
+  publish-repo.yml    builds, signs and publishes the [layoffos] package repository on push
 profile/              archiso profile (the ISO definition)
   profiledef.sh       ISO metadata / branding
   packages.x86_64     package list
   pacman.conf         repos (Arch core/extra + local layoffos repo)
-  airootfs/           root filesystem overlay (theming, Calamares, Layoff OS apps, services)
+  airootfs/           live-ISO-only overlay (Calamares, live user, archiso services)
   grub/ syslinux/ efiboot/   bootloader configs
+packages/
+  layoffos-base/      Layoff OS's own package: apps, branding, boot splash, /etc/skel defaults
+    files/            the package's files, laid out as on the target filesystem
+  layoffos-keyring/   public key(s) that sign the [layoffos] repository
 aur/                  AUR PKGBUILD sources (Calamares, Golden Gate Liquid KDE, Inter fonts)
 aur-repo/x86_64/      built packages + repo database (local pacman repo)
 scripts/
   build-packages.sh   builds AUR packages inside the Arch container
   build-iso.sh        builds the final ISO inside the Arch container
+  publish-repo.sh     uploads the signed repository to the "repo" GitHub Release (CI)
+  enable-updates.sh   one-time switch to package updates for machines from older ISOs
+  export-signing-key.sh  writes the public signing key into packages/layoffos-keyring/
 ```
 
 ---
@@ -55,8 +63,8 @@ cd layoffos
   ```
   *(Tip: ISO compression is CPU-bound—`--cpus="8.0"` or `"9.0"` with `--memory="8g"` builds faster on 12-thread CPUs while keeping desktop apps smooth.)*
 
-### Step 3: Build Local AUR Packages
-Builds `ttf-inter`, `macos-golden-gate-kde`, and `calamares` into `aur-repo/x86_64/` and generates the local `layoffos` pacman database. Already-built packages in `aur-repo/x86_64/` are skipped automatically.
+### Step 3: Build Local Packages
+Builds `ttf-inter`, `macos-golden-gate-kde`, `calamares`, `yay-bin` and `layoffos-base` into `aur-repo/x86_64/` and generates the local `layoffos` pacman database. Already-built packages in `aur-repo/x86_64/` are skipped automatically.
 ```sh
 docker exec layoffos-build bash /work/scripts/build-packages.sh
 ```
@@ -80,6 +88,12 @@ bash scripts/build-iso.sh
 ---
 
 ## Rebuilding After Modifying a `PKGBUILD` or Config
+
+Where a change goes:
+- Apps, branding, boot splash, default user settings (`/etc/skel`), system tuning: `packages/layoffos-base/files/`. These reach installed systems through package updates.
+- Anything only the live ISO needs (Calamares, live user, archiso services): `profile/airootfs/`. Installed systems never see later changes made here.
+
+`layoffos-base` needs no version bump: its version is `<date of last commit>.r<commit count>` (plus `.dev<timestamp>` for uncommitted changes), so `build-packages.sh` rebuilds it whenever there is a new commit.
 
 1. Pull latest changes if working across machines:
    ```sh
@@ -139,14 +153,67 @@ Calamares copies the live image, then turns it into a normal Arch install:
 | `services-systemd.conf` | Enables NetworkManager and desktop services; disables the live ISO's systemd-networkd stack and archiso units |
 | `shellprocess.conf` | Removes live-only config (volatile journal, no-suspend, archiso SSH/resolved/network files, autologin, NOPASSWD sudo, polkit rule), generates a per-install pacman keyring, uninstalls Calamares |
 
-Branding that overrides package-owned files (`os-release`, Breeze → Fluid Glass themes, launcher clean-up) lives in `/usr/lib/layoffos/apply-branding` and is re-applied after relevant upgrades by `/etc/pacman.d/hooks/layoffos-branding.hook`.
+Everything Layoff OS-specific on an installed system comes from the `layoffos-base` package:
+- Branding that overrides other packages' files (`os-release`, Breeze → Fluid Glass themes, launcher clean-up) is applied by `/usr/lib/layoffos/apply-branding`, run from `/usr/share/libalpm/hooks/layoffos-branding.hook` after `layoffos-base` or any package that owns those files is installed or upgraded.
+- The boot splash is set up by `/usr/lib/layoffos/apply-splash` (Plymouth theme, `plymouth` in `/etc/mkinitcpio.conf`, initramfs rebuild), run from `layoffos-splash.hook` whenever the theme files change.
+- `/etc/skel` changes only apply to users created after the update.
+
+## Updates (`[layoffos]` repository)
+
+Installed systems get Layoff OS changes the same way as Arch updates: `sudo pacman -Syu` or the Software Update app.
+
+```
+push to main ─► publish-repo.yml: build + sign ─► GitHub Release "repo" (the [layoffos] repository)
+                                                        │
+ installed system: layoffos-update-check.timer (hourly) ─► notification ─► Software Update ─► pacman -Syu
+```
+
+- `packages/layoffos-base` and `packages/layoffos-keyring` get a new version on every commit that changes them, so there is no version to bump.
+- `.github/workflows/publish-repo.yml` runs on pushes that touch `packages/`, `aur/` or the repo scripts. It builds with `scripts/build-packages.sh`, signs every package and the database, and uploads them to the `repo` release with `scripts/publish-repo.sh`. The previous version of each package stays available for rollback (`sudo pacman -U <url>`).
+- ISOs built after the signing key is exported include `layoffos-keyring` and this in `/etc/pacman.conf`:
+  ```ini
+  [layoffos]
+  SigLevel = Required
+  Server = https://github.com/tamiz-uddin/layoffos/releases/download/repo
+  ```
+- The update check (`/usr/lib/layoffos/update-check`) works on a private copy of the sync databases (`checkupdates`), so it never leaves the system partly upgraded. It shows each set of updates once and never installs anything by itself.
+
+### One-time setup: the signing key
+
+Use a dedicated key for this, without a passphrase (CI signs unattended). Keep an offline backup of the secret key and its revocation certificate (`~/.gnupg/openpgp-revocs.d/`).
+
+```sh
+gpg --batch --passphrase '' --quick-gen-key "Layoff OS package signing" ed25519 sign 3y
+FPR=$(gpg --with-colons --list-secret-keys "Layoff OS package signing" | awk -F: '$1=="fpr"{print $10; exit}')
+bash scripts/export-signing-key.sh "$FPR"          # writes the PUBLIC key into packages/layoffos-keyring/
+gpg --armor --export-secret-keys "$FPR" | gh secret set LAYOFFOS_GPG_PRIVATE_KEY
+gh secret set LAYOFFOS_GPG_KEY_ID --body "$FPR"
+git add packages/layoffos-keyring && git commit -m "Add repository signing key"
+```
+
+Publish the fingerprint here so people can check it when they run `enable-updates.sh`:
+
+**Signing key fingerprint:** _not created yet_
+
+Before the key expires, extend it (`gpg --quick-set-expire "$FPR" 3y`), re-run `export-signing-key.sh`, update the secret and commit: the new `layoffos-keyring` reaches installed systems as a normal update.
+
+### Machines installed from an older ISO
+
+ISOs built before `layoffos-base` existed copied Layoff OS's files straight into the system, so `pacman` cannot update them. Run this once on each of those machines (after the first publish):
+
+```sh
+curl -fsSLO https://github.com/tamiz-uddin/layoffos/releases/download/repo/enable-updates.sh
+sudo bash enable-updates.sh
+```
+
+It adds the repository, asks you to confirm the key fingerprint, installs `layoffos-keyring` and `layoffos-base` (taking over only the files the old ISO copied in), and removes the old copies in `/usr/local/bin` and `/etc` that would shadow the packaged ones. It then lists any live-session leftovers (the `liveuser` account, password-less sudo, autologin, archiso settings) and offers to remove them, and offers to make a fresh pacman keyring, since older installs share the keyring generated when the ISO was built.
 
 ## Boot splash
 
 `layoffos-splash` (Plymouth `script` theme) shows the Golden Gate at dawn: the sun rises behind the bridge with boot progress (and sets on shutdown/reboot), stars fade, the logo drops in and hops, a pink-slip paper aeroplane loops across the sky, and joke status lines are typed out on the water. It also handles LUKS password prompts, questions and fsck messages.
 
-- Script: `profile/airootfs/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script`
+- Script: `packages/layoffos-base/files/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script`
 - Artwork is generated, not hand-drawn: edit and rerun `python3 scripts/splash/make-assets.py` (needs Pillow).
 - Preview without rebooting, in an **unprivileged** container (a `--privileged` one can reach the host's `/dev/dri` and `/dev/fb0`): install `plymouth gtk3 xorg-server-xvfb`, start `Xvfb :9`, then run `plymouthd --no-daemon --kernel-command-line="splash plymouth.graphical" --tty=$(tty)` under `script` with `DISPLAY=:9`, and `plymouth --show-splash`. Add `--mode=shutdown` to see the sunset.
 
-Apple's SF fonts are not shipped. `/etc/fonts/conf.d/60-layoffos-font-aliases.conf` maps SF Pro / SF Mono requests from the upstream theme to Inter and JetBrains Mono.
+Apple's SF fonts are not shipped. `60-layoffos-font-aliases.conf` (in `/usr/share/fontconfig/conf.avail`, enabled in `/etc/fonts/conf.d`) maps SF Pro / SF Mono requests from the upstream theme to Inter and JetBrains Mono. It needs `ttf-inter-static`: with only the variable build, fontconfig resolves "Inter" and the SF names to other fonts.

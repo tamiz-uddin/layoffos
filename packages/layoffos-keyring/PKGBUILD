@@ -1,0 +1,23 @@
+# Maintainer: Tamiz Uddin <https://tamiz.pro>
+#
+# Public key(s) that sign the [layoffos] repository, for pacman-key.
+# layoffos.gpg and layoffos-trusted are written by
+# scripts/export-signing-key.sh; the private key never enters this repository.
+# pkgver is set by scripts/build-packages.sh from git, as for layoffos-base.
+
+pkgname=layoffos-keyring
+pkgver=0
+pkgrel=1
+pkgdesc="Layoff OS package repository signing keys"
+arch=('any')
+url="https://github.com/tamiz-uddin/layoffos"
+# No licence chosen for the project yet (no LICENSE file); update when decided.
+license=('custom')
+depends=('pacman')
+install=layoffos-keyring.install
+
+package() {
+  install -Dm644 "$startdir/layoffos.gpg"      "$pkgdir/usr/share/pacman/keyrings/layoffos.gpg"
+  install -Dm644 "$startdir/layoffos-trusted"  "$pkgdir/usr/share/pacman/keyrings/layoffos-trusted"
+  install -Dm644 "$startdir/layoffos-revoked"  "$pkgdir/usr/share/pacman/keyrings/layoffos-revoked"
+}

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Layoff OS: make layoffos-splash the Plymouth theme and rebuild the initramfs.
+# Run by /usr/share/libalpm/hooks/layoffos-splash.hook whenever the theme files
+# change, and by customize_airootfs.sh at ISO build time. Idempotent.
+set -euo pipefail
+
+THEME=layoffos-splash
+THEME_DIR=/usr/share/plymouth/themes/$THEME
+
+[ -d "$THEME_DIR" ] || exit 0
+
+# Spinner fallback (used if the script theme cannot start) shows our logo.
+if [ -d /usr/share/plymouth/themes/spinner ]; then
+    install -m644 "$THEME_DIR/logo.png" /usr/share/plymouth/themes/spinner/watermark.png
+fi
+
+# The plymouth hook goes right after base + udev/systemd.
+if [ -f /etc/mkinitcpio.conf ] && ! grep -qE '^HOOKS=.*\bplymouth\b' /etc/mkinitcpio.conf; then
+    sed -i -E 's/^HOOKS=\(base (udev|systemd) /HOOKS=(base \1 plymouth /' /etc/mkinitcpio.conf
+fi
+
+plymouth-set-default-theme "$THEME"
+
+# During the ISO build (archiso drop-in present) customize_airootfs.sh
+# rebuilds the initramfs once at the end; skip the duplicate work here.
+if [ -e /etc/mkinitcpio.conf.d/archiso.conf ] || [ "${LAYOFFOS_NO_INITRAMFS:-0}" = 1 ]; then
+    exit 0
+fi
+# No kernel installed yet (e.g. a fresh pacstrap): mkinitcpio's own hook
+# will build the images, with our theme, once the kernel lands.
+compgen -G '/etc/mkinitcpio.d/*.preset' >/dev/null || exit 0
+mkinitcpio -P

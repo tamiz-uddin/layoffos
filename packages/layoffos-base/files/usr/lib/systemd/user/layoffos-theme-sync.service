@@ -4,4 +4,4 @@ After=graphical-session.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/layoffos-theme-sync
+ExecStart=/usr/bin/layoffos-theme-sync

@@ -135,6 +135,7 @@ gptfdisk
 # --- Installer + Golden Gate Liquid Glass theming (local layoffos repo) ---
 calamares
 macos-golden-gate-kde
+layoffos-base
 yay-bin
 base-devel
 git
@@ -147,7 +148,7 @@ ffmpegthumbs
 kdegraphics-thumbnailers
 
 # --- Fonts ---
-ttf-inter
+ttf-inter-static
 ttf-jetbrains-mono-nerd
 noto-fonts
 ttf-liberation

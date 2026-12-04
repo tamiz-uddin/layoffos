@@ -9,18 +9,9 @@ locale-gen
 # Time
 ln -sf /usr/share/zoneinfo/UTC /etc/localtime
 
-# KDE "About this System" vendor identity
-mkdir -p /etc/xdg
-cat > /etc/xdg/kcm-about-distrorc <<'EOF2'
-[General]
-Name=Layoff OS
-Website=https://tamiz.pro
-Variant=Golden Gate Edition by Tamiz Uddin
-LogoPath=/usr/share/pixmaps/layoffos.png
-EOF2
-
-# Ensure skel env script is executable BEFORE useradd copies /etc/skel to liveuser
-chmod 755 /etc/skel/.config/plasma-workspace/env/qt-style.sh 2>/dev/null || true
+# Apps, branding, splash, /etc/skel and the KDE About identity come from the
+# layoffos-base package (packages/layoffos-base), so installed systems get
+# them updated with pacman. Only live-session setup belongs here.
 
 # Live user (autologged into Plasma via SDDM)
 if ! id liveuser &>/dev/null; then
@@ -31,17 +22,8 @@ echo 'liveuser:layoff' | chpasswd
 passwd -l root
 chmod 440 /etc/sudoers.d/liveuser
 
-# Make setup and Layoff OS utility scripts executable
-chmod +x /usr/local/bin/layoffos-golden-gate-setup 2>/dev/null || true
-chmod +x /usr/local/bin/layoffos-about /usr/local/bin/layoffos-updater /usr/local/bin/layoffos-dev-setup /usr/local/bin/layoffos-mode /usr/local/bin/layoffos-modes /usr/local/bin/layoffos-ask /usr/local/bin/layoffos-dropshelf /usr/local/bin/layoffos-ghost /usr/local/bin/layoffos-glass /usr/local/bin/layoffos-restore-panels /usr/local/bin/layoffos-theme-sync 2>/dev/null || true
-
-# Enable user-level Kvantum/GTK theme sync watcher
-systemctl --global enable layoffos-theme-sync.path 2>/dev/null || true
-
-# Branding (os-release, Fluid Glass replacements for Breeze themes, launcher
-# clutter). Also re-run by /etc/pacman.d/hooks/layoffos-branding.hook after
-# upgrades of the packages that own those files.
-chmod 755 /usr/lib/layoffos/apply-branding
+# Branding normally runs from layoffos-branding.hook during package install;
+# run it again in case the hook ran before every target package was present.
 /usr/bin/python3 /usr/lib/layoffos/apply-branding
 
 # Tune /etc/pacman.conf inside the live/installed image
@@ -63,17 +45,26 @@ systemctl enable power-profiles-daemon.service
 systemctl enable fstrim.timer
 systemctl enable paccache.timer
 
-# Plymouth graphical boot splash
-if [ -f /usr/share/plymouth/themes/layoffos-splash/logo.png ] && [ -d /usr/share/plymouth/themes/spinner ]; then
-    cp -f /usr/share/plymouth/themes/layoffos-splash/logo.png /usr/share/plymouth/themes/spinner/watermark.png
-fi
-# Installed systems use /etc/mkinitcpio.conf (the archiso drop-in is removed by
-# Calamares), so the plymouth hook must be there too.
-if ! grep -qE '^HOOKS=.*\bplymouth\b' /etc/mkinitcpio.conf; then
-    sed -i -E 's/^HOOKS=\(base (udev|systemd) /HOOKS=(base \1 plymouth /' /etc/mkinitcpio.conf
-fi
-plymouth-set-default-theme -R layoffos-splash 2>/dev/null || plymouth-set-default-theme layoffos-splash 2>/dev/null || true
+# Plymouth boot splash: theme + plymouth hook in /etc/mkinitcpio.conf (used
+# by installed systems). apply-splash skips the initramfs rebuild while the
+# archiso drop-in exists, so rebuild here with the live configuration.
+/usr/lib/layoffos/apply-splash
+mkinitcpio -P
 
-# Fresh pacman keyring
+# [layoffos] repository: updates to Layoff OS's own packages (apps, branding,
+# splash, theme, installer) reach installed systems with `pacman -Syu`.
+# Only added when the signing keyring is in the image; without it every
+# `pacman -Sy` would fail on the repo's signatures.
+if pacman -Q layoffos-keyring &>/dev/null && ! grep -q '^\[layoffos\]' /etc/pacman.conf; then
+    cat >> /etc/pacman.conf <<'EOF2'
+
+# Layoff OS packages, signed with the key in layoffos-keyring.
+[layoffos]
+SigLevel = Required
+Server = https://github.com/tamiz-uddin/layoffos/releases/download/repo
+EOF2
+fi
+
+# Fresh pacman keyring (every installed keyring: archlinux, layoffos)
 pacman-key --init
-pacman-key --populate archlinux
+pacman-key --populate

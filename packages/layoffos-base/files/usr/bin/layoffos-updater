@@ -1,13 +1,26 @@
 #!/usr/bin/env python3
 """Layoff OS Software Update — Golden Gate Pure Liquid Glass updater."""
+import os
+import subprocess
 import sys
+from pathlib import Path
 
-from PyQt6.QtCore import QProcess, QTimer
+from PyQt6.QtCore import QProcess, QProcessEnvironment, QTimer
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow, make_glass_card, make_header
+
+# Same private database copy as /usr/lib/layoffos/update-check, so the
+# system's sync databases are never refreshed without an upgrade.
+CHECK_DB = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "layoffos" / "checkup-db"
+
+
+def layoffos_packages() -> set[str]:
+    r = subprocess.run(["pacman", "--dbpath", str(CHECK_DB), "-Slq", "layoffos"],
+                       capture_output=True, text=True)
+    return set(r.stdout.split()) if r.returncode == 0 else set()
 
 
 class UpdaterWindow(GlassWindow):
@@ -54,10 +67,14 @@ class UpdaterWindow(GlassWindow):
         self.btn_check.setEnabled(False)
         self.btn_update.setEnabled(False)
 
+        CHECK_DB.mkdir(parents=True, exist_ok=True)
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("CHECKUPDATES_DB", str(CHECK_DB))
         self.check_proc = QProcess(self)
+        self.check_proc.setProcessEnvironment(env)
         self.check_proc.finished.connect(self._on_check_finished)
         self.check_proc.errorOccurred.connect(self._on_check_error)
-        self.check_proc.start("checkupdates", [])
+        self.check_proc.start("checkupdates", ["--nocolor"])
 
     def _on_check_error(self, _err) -> None:
         self.btn_check.setEnabled(True)
@@ -71,8 +88,17 @@ class UpdaterWindow(GlassWindow):
         stderr = bytes(self.check_proc.readAllStandardError()).decode(errors="replace").strip()
         lines = [l for l in stdout.splitlines() if l.strip()]
         if lines:
-            self.status.setText(f"{len(lines)} update(s) available.")
-            self.output.setPlainText("\n".join(lines))
+            ours = layoffos_packages()
+            mine = [l for l in lines if l.split()[0] in ours]
+            arch = [l for l in lines if l.split()[0] not in ours]
+            self.status.setText(f"{len(lines)} update(s) available"
+                                + (f" — {len(mine)} from Layoff OS." if mine else "."))
+            text = []
+            if mine:
+                text += ["Layoff OS"] + [f"  {l}" for l in mine] + [""]
+            if arch:
+                text += ["Arch Linux"] + [f"  {l}" for l in arch]
+            self.output.setPlainText("\n".join(text).rstrip())
             self.btn_update.setEnabled(True)
         elif code in (0, 2):
             self.status.setText("Layoff OS is up to date.")

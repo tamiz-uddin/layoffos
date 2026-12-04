@@ -1,0 +1,25 @@
+# shellcheck shell=bash
+# Branding and the boot splash are applied by the ALPM hooks shipped in this
+# package (layoffos-branding.hook, layoffos-splash.hook), not here, so they
+# also re-run when other packages overwrite the files they replace.
+
+post_install() {
+  # Keep Kvantum/GTK in step with the KDE colour scheme for every user.
+  systemctl --global enable layoffos-theme-sync.path >/dev/null 2>&1 || true
+  # Hourly update check with a desktop notification.
+  systemctl --global enable layoffos-update-check.timer >/dev/null 2>&1 || true
+}
+
+post_upgrade() {
+  # Units added in later versions are enabled on upgrade too.
+  post_install
+}
+
+pre_remove() {
+  systemctl --global disable layoffos-theme-sync.path layoffos-update-check.timer >/dev/null 2>&1 || true
+}
+
+post_remove() {
+  echo ">>> Layoff OS branding (os-release, replaced Breeze themes) stays until"
+  echo ">>> the owning packages are reinstalled: pacman -S filesystem breeze plasma-workspace"
+}

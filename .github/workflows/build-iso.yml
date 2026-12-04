@@ -28,13 +28,13 @@ jobs:
 
       - name: Shell scripts (shellcheck, errors only)
         run: |
-          files=$(grep -rlE '^#!.*(bash|/sh)' scripts profile/airootfs/usr/local/bin profile/airootfs/root profile/profiledef.sh)
+          files=$(grep -rlE '^#!.*(bash|/sh)' scripts packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos packages/layoffos-base/files/etc/skel profile/airootfs/usr/local/bin profile/airootfs/root profile/profiledef.sh)
           echo "$files"
           shellcheck -S error $files
 
       - name: Python scripts compile
         run: |
-          files=$(grep -rlE '^#!.*python' profile/airootfs/usr/local/bin profile/airootfs/usr/lib/layoffos; ls profile/airootfs/usr/lib/layoffos/*.py)
+          files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py)
           echo "$files"
           for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
 
@@ -54,6 +54,9 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # Full history: layoffos-base's version is <date>.r<commit count>.
+          fetch-depth: 0
 
       - name: Cache built AUR packages
         uses: actions/cache@v4

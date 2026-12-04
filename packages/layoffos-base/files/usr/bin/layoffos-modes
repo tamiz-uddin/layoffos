@@ -65,7 +65,7 @@ class ModesWindow(GlassWindow):
             sub.setText(f"Current mode: {active_key.title()}")
 
     def _apply(self, key: str) -> None:
-        subprocess.Popen(["/usr/local/bin/layoffos-mode", key])
+        subprocess.Popen(["/usr/bin/layoffos-mode", key])
         self._highlight(key)
         self.status.setText(f"Switched to {key.title()} mode")
 

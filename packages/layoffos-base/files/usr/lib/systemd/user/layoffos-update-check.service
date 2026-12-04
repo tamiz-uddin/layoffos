@@ -1,0 +1,12 @@
+[Unit]
+Description=Check for Layoff OS and Arch Linux updates
+# Not in the live ISO session.
+ConditionPathExists=!/run/archiso
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/layoffos/update-check
+# notify-send waits for the notification to be answered or dismissed.
+RuntimeMaxSec=50min
+Nice=10

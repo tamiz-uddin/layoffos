@@ -41,15 +41,15 @@ fi
 
 # Every-boot sync: Kvantum/GTK/portals/Plasma/Wallpaper/KWin + top bar & centered dock
 systemctl --user enable --now layoffos-theme-sync.path >/dev/null 2>&1 || true
-/usr/local/bin/layoffos-theme-sync || true
-/usr/local/bin/layoffos-restore-panels || true
+/usr/bin/layoffos-theme-sync || true
+/usr/bin/layoffos-restore-panels || true
 qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
 
 if [ ! -f "$MARKER" ]; then
     mkdir -p "$(dirname "$MARKER")"
     touch "$MARKER"
     echo "=== $(date -Is) Golden Gate first-login setup completed ==="
-    nohup /usr/local/bin/layoffos-about >/dev/null 2>&1 &
+    nohup /usr/bin/layoffos-about >/dev/null 2>&1 &
 else
     echo "=== $(date -Is) Golden Gate boot sync completed ==="
 fi

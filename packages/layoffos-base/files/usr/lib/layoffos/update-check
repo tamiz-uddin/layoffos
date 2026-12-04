@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Layoff OS update check: run hourly by layoffos-update-check.timer (user).
+
+Looks for pending updates with checkupdates (a private copy of the sync
+databases, so the system's own databases are never partly upgraded) and
+shows a desktop notification with an "Update Now" button that opens the
+Layoff OS updater. The same set of updates is only announced once.
+Installing is always left to the user: Arch upgrades can need answers.
+"""
+import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "layoffos"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "layoffos"
+DB = CACHE / "checkup-db"
+SEEN = STATE / "updates-notified"
+REPO = "layoffos"
+
+
+def pending() -> list[str] | None:
+    """Lines of `checkupdates`, or None if the check could not run."""
+    env = dict(os.environ, CHECKUPDATES_DB=str(DB))
+    DB.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["checkupdates", "--nocolor"], env=env,
+                       capture_output=True, text=True)
+    if r.returncode == 2:          # no updates
+        return []
+    if r.returncode != 0:          # offline, mirror down, lock held...
+        print(r.stderr.strip(), file=sys.stderr)
+        return None
+    return [l for l in r.stdout.splitlines() if l.strip()]
+
+
+def ours() -> set[str]:
+    r = subprocess.run(["pacman", "--dbpath", str(DB), "-Slq", REPO],
+                       capture_output=True, text=True)
+    return set(r.stdout.split()) if r.returncode == 0 else set()
+
+
+def main() -> int:
+    lines = pending()
+    if lines is None:
+        return 0
+    if not lines:
+        SEEN.unlink(missing_ok=True)
+        return 0
+
+    digest = hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()
+    if SEEN.is_file() and SEEN.read_text().strip() == digest:
+        return 0
+
+    names = [l.split()[0] for l in lines]
+    layoff = sorted(set(names) & ours())
+    summary = f"{len(names)} update{'s' if len(names) != 1 else ''} available"
+    body = (f"Layoff OS: {', '.join(layoff)}\n" if layoff else "") + \
+           f"{len(names) - len(layoff)} from Arch Linux"
+
+    proc = subprocess.Popen(
+        ["notify-send", "--app-name=Layoff OS", "--icon=system-software-update",
+         "--action=update=Update Now", summary, body],
+        stdout=subprocess.PIPE, text=True)
+    action = (proc.communicate()[0] or "").strip()
+    if proc.returncode != 0:       # no notification server (not logged in to Plasma)
+        return 0
+    STATE.mkdir(parents=True, exist_ok=True)
+    SEEN.write_text(digest + "\n")
+    if action == "update":
+        subprocess.Popen(["/usr/bin/layoffos-updater"], start_new_session=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

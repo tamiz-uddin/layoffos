@@ -1,0 +1,15 @@
+# Rebuild the initramfs when the Layoff OS boot splash changes, so the new
+# theme is shown at the next boot. See /usr/lib/layoffos/apply-splash.
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/share/plymouth/themes/layoffos-splash/*
+
+[Action]
+Description = Updating Layoff OS boot splash...
+When = PostTransaction
+Depends = plymouth
+Depends = mkinitcpio
+Exec = /usr/lib/layoffos/apply-splash

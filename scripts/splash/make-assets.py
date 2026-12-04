@@ -6,7 +6,7 @@ from code. Run from the repository root:
 
     python3 scripts/splash/make-assets.py
 
-Output: profile/airootfs/usr/share/plymouth/themes/layoffos-splash/*.png
+Output: packages/layoffos-base/files/usr/share/plymouth/themes/layoffos-splash/*.png
 (logo.png is not touched). Design canvas is 1920x1080; the script scales it
 to the real screen with "cover" fitting. Requires Pillow.
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-OUT = Path(__file__).resolve().parents[2] / "profile/airootfs/usr/share/plymouth/themes/layoffos-splash"
+OUT = Path(__file__).resolve().parents[2] / "packages/layoffos-base/files/usr/share/plymouth/themes/layoffos-splash"
 W, H = 1920, 1080
 SS = 2  # supersampling factor for anti-aliased shapes
 

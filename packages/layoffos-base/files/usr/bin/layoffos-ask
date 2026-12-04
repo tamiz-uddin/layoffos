@@ -52,30 +52,30 @@ def _run_command(text: str) -> tuple[str, bool]:
         subprocess.Popen(["mac-tahoe-theme-switch", "light"])
         return ("Switched to Golden Gate Light", True)
     if "clear glass" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-glass", "--preset", "clear"])
+        subprocess.Popen(["/usr/bin/layoffos-glass", "--preset", "clear"])
         return ("Liquid Glass set to Clear (25%)", True)
     if "frosted glass" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-glass", "--preset", "frosted"])
+        subprocess.Popen(["/usr/bin/layoffos-glass", "--preset", "frosted"])
         return ("Liquid Glass set to Frosted (65%)", True)
     if "tinted glass" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-glass", "--preset", "tinted"])
+        subprocess.Popen(["/usr/bin/layoffos-glass", "--preset", "tinted"])
         return ("Liquid Glass set to Tinted (90%)", True)
     mg = re.search(r"glass\s+(\d{1,3})", q)
     if mg:
         val = max(0, min(100, int(mg.group(1))))
-        subprocess.Popen(["/usr/local/bin/layoffos-glass", "--opacity", str(val)])
+        subprocess.Popen(["/usr/bin/layoffos-glass", "--opacity", str(val)])
         return (f"Liquid Glass opacity set to {val}%", True)
     if "reduce transparency on" in q or "solid mode" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-glass", "--reduce-transparency", "on"])
+        subprocess.Popen(["/usr/bin/layoffos-glass", "--reduce-transparency", "on"])
         return ("Reduce Transparency enabled", True)
     if "reduce transparency off" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-glass", "--reduce-transparency", "off"])
+        subprocess.Popen(["/usr/bin/layoffos-glass", "--reduce-transparency", "off"])
         return ("Reduce Transparency disabled", True)
     if "glass settings" in q or "appearance" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-glass"])
+        subprocess.Popen(["/usr/bin/layoffos-glass"])
         return ("Opened Liquid Glass Appearance", True)
     if "fix dock" in q or "restore panels" in q or "fix top bar" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-restore-panels", "--force"])
+        subprocess.Popen(["/usr/bin/layoffos-restore-panels", "--force"])
         return ("Restoring Golden Gate top bar & dock", True)
     if "wifi off" in q or "turn off wifi" in q:
         subprocess.Popen(["nmcli", "radio", "wifi", "off"])
@@ -95,31 +95,31 @@ def _run_command(text: str) -> tuple[str, bool]:
         subprocess.Popen(["fuser", "-k", f"{port}/tcp"])
         return (f"Sent kill signal to TCP port {port}", True)
     if "deep work" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-mode", "deepwork"])
+        subprocess.Popen(["/usr/bin/layoffos-mode", "deepwork"])
         return ("Activated Deep Work mode", True)
     if "presentation" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-mode", "presentation"])
+        subprocess.Popen(["/usr/bin/layoffos-mode", "presentation"])
         return ("Activated Presentation mode", True)
     if "chill" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-mode", "chill"])
+        subprocess.Popen(["/usr/bin/layoffos-mode", "chill"])
         return ("Activated Chill mode", True)
     if "normal mode" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-mode", "normal"])
+        subprocess.Popen(["/usr/bin/layoffos-mode", "normal"])
         return ("Restored Normal mode", True)
     if "ghost" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-ghost"])
+        subprocess.Popen(["/usr/bin/layoffos-ghost"])
         return ("Toggled Ghost Mode", True)
     if "dropshelf" in q or "drop shelf" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-dropshelf"])
+        subprocess.Popen(["/usr/bin/layoffos-dropshelf"])
         return ("Opened DropShelf", True)
     if "update" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-updater"])
+        subprocess.Popen(["/usr/bin/layoffos-updater"])
         return ("Opened Software Update", True)
     if "about" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-about"])
+        subprocess.Popen(["/usr/bin/layoffos-about"])
         return ("Opened About Layoff OS", True)
     if "dev setup" in q or "developer" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-dev-setup"])
+        subprocess.Popen(["/usr/bin/layoffos-dev-setup"])
         return ("Opened Developer Setup", True)
     if "my ip" in q or q == "ip":
         try:

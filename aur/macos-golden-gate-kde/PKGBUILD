@@ -1,7 +1,7 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=7
+pkgrel=8
 pkgdesc="Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
@@ -217,7 +217,7 @@ if ag.is_file():
     if "layoffos-glass" not in t:
         t = t.replace(
             'onTriggered: NativeLauncher.SettingsRoute.open("acrylic_glass")',
-            'onTriggered: NativeLauncher.SettingsRoute.runCommand ? NativeLauncher.SettingsRoute.runCommand("/usr/local/bin/layoffos-glass") : NativeLauncher.SettingsRoute.open("acrylic_glass")',
+            'onTriggered: NativeLauncher.SettingsRoute.runCommand ? NativeLauncher.SettingsRoute.runCommand("/usr/bin/layoffos-glass") : NativeLauncher.SettingsRoute.open("acrylic_glass")',
         )
         ag.write_text(t, encoding="utf-8")
 PYEOF
@@ -458,10 +458,10 @@ guard_target = "    _restore_own_compiled_effects()\n    return config_ok"
 guard_repl = (
     "    _restore_own_compiled_effects()\n"
     "    if context not in ('install', 'sync'):\n"
-    "        if Path('/usr/local/bin/layoffos-theme-sync').is_file():\n"
-    "            subprocess.run(['/usr/local/bin/layoffos-theme-sync'], check=False)\n"
-    "        if Path('/usr/local/bin/layoffos-restore-panels').is_file():\n"
-    "            subprocess.run(['/usr/local/bin/layoffos-restore-panels'], check=False)\n"
+    "        if Path('/usr/bin/layoffos-theme-sync').is_file():\n"
+    "            subprocess.run(['/usr/bin/layoffos-theme-sync'], check=False)\n"
+    "        if Path('/usr/bin/layoffos-restore-panels').is_file():\n"
+    "            subprocess.run(['/usr/bin/layoffos-restore-panels'], check=False)\n"
     "    return config_ok"
 )
 assert guard_target in text, "Expected _restore_own_compiled_effects anchor not found"

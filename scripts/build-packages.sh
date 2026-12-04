@@ -40,7 +40,7 @@ for pkg in ttf-inter macos-golden-gate-kde calamares yay-bin; do
     continue
   fi
   log "BUILD: $pkg ($ver)"
-  rm -f "$REPO_DIR"/${pkg}-*.pkg.tar.zst "$REPO_DIR"/${pkg}-debug-*.pkg.tar.zst
+  rm -f "$REPO_DIR"/${pkg}-*.pkg.tar.zst* "$REPO_DIR"/${pkg}-debug-*.pkg.tar.zst*
   # script(1) provides a pty: the theme install scripts call `logname`,
   # which fails without a login terminal in a container.
   sudo -u builduser script -qec "makepkg -s --noconfirm --nocheck --skippgpcheck" /dev/null
@@ -48,11 +48,63 @@ for pkg in ttf-inter macos-golden-gate-kde calamares yay-bin; do
   chown -R builduser:builduser "$AUR_DIR/$pkg"
 done
 
-# 4. Create the local repo database
-log "Creating local repo database"
+# 4. Layoff OS's own packages (packages/*). pkgver comes from git, so each
+#    commit that changes a package is a newer version of it:
+#    <date of its last commit>.r<number of commits touching it>, plus
+#    .dev<timestamp> when its directory has uncommitted changes.
+PKG_SRC_DIR="/work/packages"
+git_() { git -c safe.directory=/work -C /work "$@"; }
+for pkg in layoffos-keyring layoffos-base; do
+  src="$PKG_SRC_DIR/$pkg"
+  if [ "$pkg" = layoffos-keyring ] && [ ! -s "$src/layoffos.gpg" ]; then
+    log "SKIP: layoffos-keyring (no signing key exported yet: scripts/export-signing-key.sh)"
+    continue
+  fi
+  last="$(git_ log -1 --format=%ct -- "packages/$pkg")"
+  ver="$(date -u -d "@${last:-$(date +%s)}" +%Y.%m.%d).r$(git_ rev-list --count HEAD -- "packages/$pkg")"
+  if [ -n "$(git_ status --porcelain -- "packages/$pkg")" ]; then
+    ver="${ver}.dev$(date -u +%Y%m%d%H%M)"
+  fi
+  if ls "$REPO_DIR/${pkg}-${ver}-"*.pkg.tar.zst &>/dev/null; then
+    log "SKIP: $pkg ($ver) already built"
+    continue
+  fi
+  log "BUILD: $pkg ($ver)"
+  build="$(mktemp -d)"
+  cp -r "$src/." "$build/"
+  sed -i "s/^pkgver=.*/pkgver=${ver}/" "$build/PKGBUILD"
+  chown -R builduser:builduser "$build"
+  # Nothing is compiled, so runtime depends need not be installed (-d).
+  (cd "$build" && sudo -u builduser makepkg -d --noconfirm)
+  rm -f "$REPO_DIR/${pkg}"-[0-9]*.pkg.tar.zst*
+  mv "$build"/*.pkg.tar.zst "$REPO_DIR/"
+  rm -rf "$build"
+done
+
+# 5. Sign packages (when a key is given) and create the repo database.
+#    LAYOFFOS_SIGN_KEY: fingerprint of a secret key already imported into
+#    this container's GnuPG (CI imports it from a GitHub Actions secret).
+#    Debug packages are left out of the repo: nothing installs them.
 cd "$REPO_DIR"
-rm -f ${REPO_NAME}.db.tar.gz ${REPO_NAME}.db ${REPO_NAME}.files*
-repo-add ${REPO_NAME}.db.tar.gz *.pkg.tar.zst
+pkgs=()
+for f in ./*.pkg.tar.zst; do
+  [[ $f == *-debug-* ]] || pkgs+=("$f")
+done
+sign_args=()
+if [ -n "${LAYOFFOS_SIGN_KEY:-}" ]; then
+  log "Signing packages with ${LAYOFFOS_SIGN_KEY}"
+  for f in "${pkgs[@]}"; do
+    if [ ! -f "$f.sig" ] || ! gpg --batch --verify "$f.sig" "$f" &>/dev/null; then
+      rm -f "$f.sig"
+      gpg --batch --yes --detach-sign --no-armor --local-user "$LAYOFFOS_SIGN_KEY" "$f"
+    fi
+  done
+  sign_args=(--sign --key "$LAYOFFOS_SIGN_KEY")
+fi
+
+log "Creating repo database"
+rm -f ${REPO_NAME}.db* ${REPO_NAME}.files*
+repo-add "${sign_args[@]}" ${REPO_NAME}.db.tar.gz "${pkgs[@]}"
 ln -sf ${REPO_NAME}.db.tar.gz ${REPO_NAME}.db 2>/dev/null || true
 
 log "DONE. Repo contents:"

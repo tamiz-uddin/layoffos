@@ -1,0 +1,60 @@
+# Maintainer: Tamiz Uddin <https://tamiz.pro>
+#
+# Layoff OS system files: apps, branding, boot splash and default settings.
+# Sources live next to this file in files/ (a copy of the target filesystem).
+#
+# pkgver is set by scripts/build-packages.sh from git
+# (<date of last commit>.r<commit count>), so every commit that reaches the
+# [layoffos] repo is a newer version and arrives with a normal `pacman -Syu`.
+
+pkgname=layoffos-base
+pkgver=0
+pkgrel=1
+pkgdesc="Layoff OS system files: Golden Gate apps, branding, boot splash and default settings"
+arch=('any')
+url="https://github.com/tamiz-uddin/layoffos"
+# No licence chosen for the project yet (no LICENSE file); update when decided.
+license=('custom')
+depends=(
+  'python'
+  'python-pyqt6'
+  'qt6-tools'            # qdbus6
+  'kconfig'              # kwriteconfig6
+  'libnotify'            # notify-send
+  'glib2'                # gsettings
+  'plasma-workspace'     # plasma-apply-desktoptheme
+  'konsole'              # layoffos-updater runs pacman in Konsole
+  'pacman-contrib'       # checkupdates
+  'fakeroot'             # used by checkupdates
+  'plymouth'
+  'mkinitcpio'
+  'ttf-inter-static'     # static: provides the "Inter" family the configs request
+  'macos-golden-gate-kde'
+)
+optdepends=(
+  'networkmanager: network controls in layoffos-ask'
+  'bluez-utils: Bluetooth controls in layoffos-ask'
+  'psmisc: fuser, used by layoffos-dropshelf'
+  'firefox: Golden Gate Firefox defaults'
+  'zram-generator: compressed swap in RAM (config included)'
+)
+backup=('usr/share/sddm/themes/breeze/theme.conf.user')
+install=layoffos-base.install
+
+package() {
+  cp -r --no-preserve=ownership,mode "$startdir/files/." "$pkgdir/"
+
+  # git only tracks the executable bit; set modes explicitly.
+  find "$pkgdir" -type d -exec chmod 755 {} +
+  find "$pkgdir" -type f -exec chmod 644 {} +
+  chmod 755 "$pkgdir"/usr/bin/* \
+            "$pkgdir"/usr/lib/layoffos/apply-branding \
+            "$pkgdir"/usr/lib/layoffos/apply-splash \
+            "$pkgdir"/usr/lib/layoffos/update-check \
+            "$pkgdir"/etc/skel/.config/plasma-workspace/env/qt-style.sh
+
+  # fontconfig convention: config in conf.avail, enabled by a link in conf.d.
+  install -d "$pkgdir/etc/fonts/conf.d"
+  ln -s ../../../usr/share/fontconfig/conf.avail/60-layoffos-font-aliases.conf \
+        "$pkgdir/etc/fonts/conf.d/60-layoffos-font-aliases.conf"
+}

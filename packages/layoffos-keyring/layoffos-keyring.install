@@ -1,0 +1,12 @@
+# shellcheck shell=bash
+# Add (or refresh) the Layoff OS keys in pacman's keyring, if it exists yet.
+# On a fresh system the keyring is created later by `pacman-key --init` and
+# `pacman-key --populate`, which picks up every installed keyring.
+_populate() {
+  if [ -f /etc/pacman.d/gnupg/pubring.gpg ] || [ -f /etc/pacman.d/gnupg/pubring.kbx ]; then
+    pacman-key --populate layoffos
+  fi
+}
+
+post_install() { _populate; }
+post_upgrade() { _populate; }
