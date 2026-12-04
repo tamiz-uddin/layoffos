@@ -320,6 +320,25 @@ def make_password_ui():
         OUT / "bullet.png", optimize=True)
 
 
+def make_extras():
+    # Tiny pink-slip paper sheet (square 32x32 for unclipped Plymouth rotation)
+    s = 4
+    img = Image.new("RGBA", (32 * s, 32 * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((8 * s, 6 * s, 24 * s, 26 * s), radius=2 * s, fill=(255, 194, 214, 235))
+    d.line([(11 * s, 11 * s), (21 * s, 11 * s)], fill=(212, 108, 146, 220), width=2 * s)
+    d.line([(11 * s, 15 * s), (19 * s, 15 * s)], fill=(212, 108, 146, 180), width=s)
+    d.line([(11 * s, 19 * s), (17 * s, 19 * s)], fill=(212, 108, 146, 160), width=s)
+    img.resize((32, 32), Image.LANCZOS).save(OUT / "slip.png", optimize=True)
+
+    # Soft coffee steam wisp
+    radial(32, [
+        (0.0, (255, 248, 240, 150)),
+        (0.5, (255, 235, 220, 60)),
+        (1.0, (255, 230, 210, 0)),
+    ]).save(OUT / "steam.png", optimize=True)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     make_skies()
@@ -331,6 +350,7 @@ def main():
     make_plane()
     make_progress()
     make_password_ui()
+    make_extras()
     for p in sorted(OUT.glob("*.png")):
         print(f"{p.stat().st_size / 1024:7.1f} KiB  {p.name}")
 

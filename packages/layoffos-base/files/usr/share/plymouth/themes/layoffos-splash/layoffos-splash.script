@@ -166,7 +166,33 @@ fun update_logo(t)
     halo.sprite.SetOpacity(Math.Min(1, t / 60) * (0.55 + 0.2 * Math.Sin(t * 0.05)));
   }
 
-# ------------------------------------------------------- paper aeroplane
+# ------------------------------------------------------ mascot coffee steam
+
+steam.base = Image("steam.png").Scale(22 * UI, 22 * UI);
+STEAM_COUNT = 4;
+for (i = 0; i < STEAM_COUNT; i++)
+  {
+    steams[i].sprite = Sprite(steam.base);
+    steams[i].sprite.SetZ(11);
+    steams[i].sprite.SetOpacity(0);
+    steams[i].phase = i / STEAM_COUNT;
+  }
+
+fun update_steam(t)
+  {
+    if (t < INTRO_FRAMES) return;
+    local.cup_x = logo.cx - 10 * UI;
+    local.cup_y = logo.floor - 46 * UI;
+    for (i = 0; i < STEAM_COUNT; i++)
+      {
+        local.p = (steams[i].phase + (t - INTRO_FRAMES) * 0.008) % 1;
+        steams[i].sprite.SetX(Math.Int(cup_x + Math.Sin(p * 6.283 + i) * 7 * UI - steam.base.GetWidth() / 2));
+        steams[i].sprite.SetY(Math.Int(cup_y - p * 44 * UI));
+        steams[i].sprite.SetOpacity(Math.Sin(p * Math.Pi) * 0.65);
+      }
+  }
+
+# ------------------------------------------------------- paper aeroplane & pink slips
 
 plane.base = Image("plane.png").Scale(96 * UI, 96 * UI);
 plane.sprite = Sprite(plane.base);
@@ -177,6 +203,17 @@ PLANE_FRAMES = 330;
 PLANE_DELAY = 140;
 LOOP_START = 0.42;
 LOOP_END = 0.62;
+
+slip.base = Image("slip.png").Scale(28 * UI, 28 * UI);
+SLIP_COUNT = 6;
+for (i = 0; i < SLIP_COUNT; i++)
+  {
+    slips[i].sprite = Sprite(slip.base);
+    slips[i].sprite.SetZ(-71);
+    slips[i].sprite.SetOpacity(0);
+    slips[i].active = 0;
+  }
+slip_cycle = -1;
 
 # Position along the flight (design coordinates) for progress p in [0, 1]
 fun plane_path(p)
@@ -204,6 +241,44 @@ fun plane_path(p)
     return pos;
   }
 
+fun update_slips(t, f, p)
+  {
+    local.cycle = Math.Int((t - PLANE_DELAY) / PLANE_EVERY);
+    if (p >= LOOP_START && p <= LOOP_END && cycle != slip_cycle)
+      {
+        slip_cycle = cycle;
+        for (i = 0; i < SLIP_COUNT; i++)
+          {
+            slips[i].active = 1;
+            slips[i].t0 = t + i * 8;
+            slips[i].x0 = 830 + i * 24;
+            slips[i].y0 = 175 + (i % 3) * 14;
+            slips[i].sway = 22 + (i % 3) * 10;
+            slips[i].spd = 2.0 + (i % 2) * 0.7;
+          }
+      }
+    for (i = 0; i < SLIP_COUNT; i++)
+      {
+        if (!slips[i].active) continue;
+        local.age = t - slips[i].t0;
+        if (age < 0) continue;
+        local.y = slips[i].y0 + age * slips[i].spd;
+        if (y > HORIZON_Y - 12)
+          {
+            slips[i].active = 0;
+            slips[i].sprite.SetOpacity(0);
+            continue;
+          }
+        local.x = slips[i].x0 + Math.Sin(age * 0.09 + i) * slips[i].sway;
+        local.rot = Math.Sin(age * 0.11 + i) * 0.55;
+        slips[i].sprite.SetImage(slip.base.Rotate(rot));
+        slips[i].sprite.SetX(Math.Int(sx(x) - slip.base.GetWidth() / 2));
+        slips[i].sprite.SetY(Math.Int(sy(y) - slip.base.GetHeight() / 2));
+        local.fade = Math.Clamp((HORIZON_Y - 12 - y) / 90, 0, 1);
+        slips[i].sprite.SetOpacity(0.92 * fade);
+      }
+  }
+
 fun update_plane(t)
   {
     if (t < PLANE_DELAY) return;
@@ -211,6 +286,7 @@ fun update_plane(t)
     if (f >= PLANE_FRAMES)
       {
         plane.sprite.SetOpacity(0);
+        update_slips(t, f, 1);
         return;
       }
     local.p = f / PLANE_FRAMES;
@@ -221,6 +297,7 @@ fun update_plane(t)
     plane.sprite.SetX(Math.Int(sx(a.x) - plane.base.GetWidth() / 2));
     plane.sprite.SetY(Math.Int(sy(a.y) - plane.base.GetHeight() / 2));
     plane.sprite.SetOpacity(1);
+    update_slips(t, f, p);
   }
 
 # ------------------------------------------------------------ boot messages
@@ -235,7 +312,9 @@ if (SUNSET)
     jokes[5] = "Ignoring one last 'quick ping'...";
     jokes[6] = "Deleting the corporate VPN profile...";
     jokes[7] = "See you tomorrow (no 9 AM stand-up)...";
-    JOKE_COUNT = 8;
+    jokes[8] = "Dropping the work laptop into /dev/null...";
+    jokes[9] = "Punching out with zero regrets...";
+    JOKE_COUNT = 10;
   }
 else
   {
@@ -257,7 +336,13 @@ else
     jokes[15] = "Compiling excuses at -O3...";
     jokes[16] = "Turning Monday into a weekend...";
     jokes[17] = "Putting sunglasses on the bootloader...";
-    JOKE_COUNT = 18;
+    jokes[18] = "Running pacman -Rns middle-management...";
+    jokes[19] = "Deleting 14-tab 'Q4 Synergy' spreadsheet...";
+    jokes[20] = "chmod 000 /usr/bin/monday...";
+    jokes[21] = "systemd[1]: Reached target Couch.target...";
+    jokes[22] = "Disabling 'Reply All' at kernel level...";
+    jokes[23] = "Converting severance package to espresso...";
+    JOKE_COUNT = 24;
   }
 
 FONT = "Inter " + Math.Int(19 * UI);
@@ -327,6 +412,35 @@ bar.fill_sprite = Sprite();
 bar.fill_sprite.SetPosition(bar.x, bar.y, 21);
 bar.width = -1;
 
+hud.sprite = Sprite();
+hud.sprite.SetZ(20);
+hud.last = "";
+
+fun update_hud(p)
+  {
+    if (status != "normal")
+      {
+        hud.sprite.SetOpacity(0);
+        return;
+      }
+    local.msg;
+    if (SUNSET) msg = "Punching out...  ·  Do NOT call me";
+    else if (p < 0.25) msg = "Meetings cancelled: 47  ·  Bosses muted: 1";
+    else if (p < 0.50) msg = "Slack status: Permanently Offline";
+    else if (p < 0.75) msg = "PTO balance: Unlimited  ·  Dress code: Pajamas";
+    else if (p < 0.90) msg = "Productivity: 0%  ·  Vibes: 100%";
+    else msg = "Freedom unlocked. Welcome home.";
+
+    if (msg != hud.last)
+      {
+        local.img = Image.Text(msg, 0.95, 0.77, 0.55, 0.85, SMALL_FONT);
+        hud.sprite.SetImage(img);
+        hud.sprite.SetPosition(Math.Int(WX + WW / 2 - img.GetWidth() / 2), Math.Int(bar.y + 18 * UI), 20);
+        hud.last = msg;
+      }
+    hud.sprite.SetOpacity(1);
+  }
+
 fun update_bar(p)
   {
     local.w = Math.Int(Math.Max(2, p * bar.fill.GetWidth()));
@@ -335,6 +449,7 @@ fun update_bar(p)
         bar.fill_sprite.SetImage(bar.fill.Crop(0, 0, w, bar.fill.GetHeight()));
         bar.width = w;
       }
+    update_hud(p);
   }
 
 # --------------------------------------------------------- sky and daylight
@@ -408,6 +523,7 @@ fun show_dialog(text)
     status = "dialog";
     joke.sprite.SetOpacity(0);
     joke.shadow.SetOpacity(0);
+    hud.sprite.SetOpacity(0);
     bar.track_sprite.SetOpacity(0);
     bar.fill_sprite.SetOpacity(0);
     local.img = Image.Text(text, 1, 0.96, 0.93, 1, FONT);
@@ -494,6 +610,7 @@ fun refresh()
   {
     update_sky(frame);
     update_logo(frame);
+    update_steam(frame);
     update_plane(frame);
     update_joke();
     frame++;
