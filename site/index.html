@@ -275,7 +275,7 @@
       <h1>Arch Linux, in<br><span class="grad">Golden Gate glass.</span></h1>
       <p class="lede">Layoff OS is an Arch Linux distribution with a KDE Plasma 6 desktop styled as Golden Gate Liquid Glass. It installs in a few clicks and stays current with signed pacman updates.</p>
       <div class="cta">
-        <a class="btn btn-primary" data-download href="https://sourceforge.net/projects/layoffos/files/latest/download">
+        <a class="btn btn-primary" href="#download">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
           Download ISO<span data-size-label></span>
         </a>
@@ -284,7 +284,7 @@
           Source on GitHub
         </a>
       </div>
-      <p class="cta-note"><span>From the nearest SourceForge mirror</span><span>x86_64</span><span>UEFI and BIOS</span></p>
+      <p class="cta-note"><span>Internet Archive &amp; SourceForge</span><span>x86_64</span><span>UEFI and BIOS</span></p>
 
       <figure class="shot">
         <img src="images/desktop.jpg" width="1280" height="800" alt="The Layoff OS desktop: a menu bar across the top, calendar, clock and timer widgets on the left, a dark wave wallpaper, and the Dock at the bottom">
@@ -431,28 +431,34 @@
       <div class="download">
         <div class="kicker">Download</div>
         <h2>Get Layoff OS.</h2>
-        <p class="sub" style="margin: 0 auto;">One ISO file, served directly from Internet Archive or SourceForge.</p>
+        <p class="sub" style="margin: 0 auto;">One ISO file — choose Internet Archive or SourceForge, whichever is faster for you.</p>
         <div class="meta">
           <span>Version <b data-version>latest build</b></span>
           <span>Released <b data-date>recently</b></span>
           <span>Size <b data-size>about 2.7 GB</b></span>
           <span>Architecture <b>x86_64</b></span>
         </div>
-        <a class="btn btn-primary" data-download href="https://sourceforge.net/projects/layoffos/files/latest/download">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
-          Download ISO
-        </a>
+        <div class="cta" style="margin-top: 0">
+          <a class="btn btn-primary" data-archive-download href="https://archive.org/search?query=layoffos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+            Download from Internet Archive
+          </a>
+          <a class="btn btn-ghost" data-sf-download href="https://sourceforge.net/projects/layoffos/files/latest/download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+            Download from SourceForge
+          </a>
+        </div>
 
         <div class="alt">
           <article class="card">
             <h3 style="margin-top:0">Check the download</h3>
-            <p>Save the <a data-sha href="https://sourceforge.net/projects/layoffos/files/">checksum file</a> next to the ISO, then run:</p>
+            <p>Save the checksum (<a data-archive-sha href="https://archive.org/search?query=layoffos">Internet Archive</a> · <a data-sf-sha href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>) next to the ISO, then run:</p>
             <pre>sha256sum -c layoffos-*.iso.sha256</pre>
             <p style="margin-top:10px">It should print <code>OK</code>.</p>
           </article>
           <article class="card">
             <h3 style="margin-top:0">Other downloads</h3>
-            <p>Mirrors: <a data-sf href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a> and <a data-archive href="https://archive.org/search?query=layoffos">Internet Archive</a>. <a data-release href="https://github.com/tamiz-uddin/layoffos/releases">GitHub Releases</a> has the same ISO in two parts; join them before checking:</p>
+            <p>Browse <a data-archive-details href="https://archive.org/search?query=layoffos">Internet Archive</a> (includes <code>.torrent</code>) or <a href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>. <a data-release href="https://github.com/tamiz-uddin/layoffos/releases">GitHub Releases</a> has the same ISO in two parts; join them before checking:</p>
             <pre>cat layoffos-*.iso.part* &gt; layoffos.iso</pre>
           </article>
         </div>
@@ -544,12 +550,14 @@
       var archiveMatch = (rel.body || "").match(/https:\/\/archive\.org\/download\/[^\s)]+\.iso/);
       var archiveUrl = archiveMatch ? archiveMatch[0] : "";
       var archiveSha = archiveUrl ? archiveUrl + ".sha256" : "";
+      var archiveDetails = archiveUrl ? archiveUrl.replace("/download/", "/details/").replace(/\/[^/]+$/, "") : "";
 
-      setAll("[data-download]", function (a) { a.href = archiveUrl || sfIso; });
-      setAll("[data-sha]", function (a) { a.href = archiveSha || sfSha; });
-      setAll("[data-sf]", function (a) { a.href = sfIso; });
+      setAll("[data-sf-download]", function (a) { a.href = sfIso; });
+      setAll("[data-sf-sha]", function (a) { a.href = sfSha; });
       if (archiveUrl) {
-        setAll("[data-archive]", function (a) { a.href = archiveUrl.replace("/download/", "/details/").replace(/\/[^/]+$/, ""); });
+        setAll("[data-archive-download]", function (a) { a.href = archiveUrl; });
+        setAll("[data-archive-sha]", function (a) { a.href = archiveSha; });
+        setAll("[data-archive-details]", function (a) { a.href = archiveDetails; });
       }
       setAll("[data-release]", function (a) { a.href = rel.html_url; });
       setAll("[data-version]", function (el) { el.textContent = "Build " + num; });
