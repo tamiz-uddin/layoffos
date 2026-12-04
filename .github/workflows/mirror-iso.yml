@@ -1,0 +1,212 @@
+name: Sync ISO to Mirrors (SourceForge & Internet Archive)
+
+# Downloads the ISO (or .part* chunks) from an existing GitHub Release and
+# mirrors it in parallel to SourceForge and Internet Archive, then edits the
+# release notes so the website swaps to the new build only after mirrors exist.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to mirror (e.g. build-5; leave empty for latest build-*)"
+        type: string
+        default: ""
+      publish_sourceforge:
+        description: "Upload ISO to SourceForge"
+        type: boolean
+        default: true
+      publish_archive:
+        description: "Upload ISO to Internet Archive"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-iso-${{ inputs.tag || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      build_num: ${{ steps.meta.outputs.build_num }}
+      iso_name: ${{ steps.meta.outputs.iso_name }}
+    steps:
+      - name: Resolve release tag and ISO filename
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG=$(gh release list --limit 20 --json tagName --jq '[.[] | select(.tagName | test("^build-[0-9]+$"))][0].tagName')
+          fi
+          [ -n "$TAG" ] || { echo "::error::No build-* release found"; exit 1; }
+          SHA_ASSET=$(gh release view "$TAG" --json assets --jq '.assets[].name | select(endswith(".iso.sha256"))' | head -n 1)
+          [ -n "$SHA_ASSET" ] || { echo "::error::No .iso.sha256 asset found in $TAG"; exit 1; }
+          ISO_NAME="${SHA_ASSET%.sha256}"
+          BUILD_NUM="${TAG#build-}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "build_num=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+          echo "iso_name=$ISO_NAME" >> "$GITHUB_OUTPUT"
+          echo "Resolved $TAG -> $ISO_NAME"
+
+  sourceforge:
+    needs: resolve
+    if: inputs.publish_sourceforge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Maximize free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+
+      - name: Download & reassemble ISO from GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          ISO_NAME: ${{ needs.resolve.outputs.iso_name }}
+          BUILD_NUM: ${{ needs.resolve.outputs.build_num }}
+        run: |
+          mkdir -p "sf/build-${BUILD_NUM}"
+          gh release download "$TAG" -D sf_dl -p "${ISO_NAME}*"
+          if [ -f "sf_dl/$ISO_NAME" ]; then
+            mv "sf_dl/$ISO_NAME" "sf/build-${BUILD_NUM}/$ISO_NAME"
+          else
+            cat sf_dl/"${ISO_NAME}".part* > "sf/build-${BUILD_NUM}/$ISO_NAME"
+          fi
+          mv "sf_dl/${ISO_NAME}.sha256" "sf/build-${BUILD_NUM}/${ISO_NAME}.sha256"
+          rm -rf sf_dl
+          (cd "sf/build-${BUILD_NUM}" && sha256sum -c "${ISO_NAME}.sha256")
+
+      - name: Upload ISO to SourceForge
+        env:
+          SF_SSH_KEY: ${{ secrets.SF_SSH_KEY }}
+          SF_USER: ${{ vars.SF_USER }}
+          SF_PROJECT: layoffos
+          BUILD_DIR: build-${{ needs.resolve.outputs.build_num }}
+          ISO_NAME: ${{ needs.resolve.outputs.iso_name }}
+        run: |
+          if [ -z "$SF_SSH_KEY" ] || [ -z "$SF_USER" ]; then
+            echo "::error::SF_SSH_KEY secret / SF_USER variable not set"
+            exit 1
+          fi
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SF_SSH_KEY" > ~/.ssh/sourceforge
+          cat > ~/.ssh/sourceforge_known_hosts <<'EOF'
+          frs.sourceforge.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOQD35Ujalhh+JJkPvMckDlhu4dS7WH6NsOJ15iGCJLC
+          frs.sourceforge.net ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCwsY6sZT4MTTkHfpRzYjxG7mnXrGL74RCT2cO/NFvRrZVNB5XNwKNn7G5fHbYLdJ6UzpURDRae1eMg92JG0+yo=
+          EOF
+          sed -i 's/^ *//' ~/.ssh/sourceforge_known_hosts
+          ssh_cmd="ssh -i $HOME/.ssh/sourceforge -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/sourceforge_known_hosts"
+          for try in 1 2 3; do
+            rsync -rtv --partial --progress -e "$ssh_cmd" "sf/$BUILD_DIR" \
+              "$SF_USER@frs.sourceforge.net:/home/frs/project/$SF_PROJECT/" && break
+            [ "$try" = 3 ] && exit 1
+            echo "rsync failed, retrying ($try)"; sleep 30
+          done
+          rm -rf sf
+          echo "https://sourceforge.net/projects/$SF_PROJECT/files/$BUILD_DIR/$ISO_NAME/download"
+
+      - name: Remove SourceForge key
+        if: always()
+        run: rm -f ~/.ssh/sourceforge ~/.ssh/sourceforge_known_hosts
+
+  archive:
+    needs: resolve
+    if: inputs.publish_archive
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.upload.outputs.url }}
+      details_url: ${{ steps.upload.outputs.details_url }}
+    steps:
+      - name: Maximize free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+
+      - name: Download, verify & upload ISO to Internet Archive
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          IA_ACCESS_KEY_ID: ${{ secrets.IA_ACCESS_KEY_ID }}
+          IA_SECRET_ACCESS_KEY: ${{ secrets.IA_SECRET_ACCESS_KEY }}
+          IA_ITEM_PREFIX: ${{ vars.IA_ITEM_PREFIX }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          ISO_NAME: ${{ needs.resolve.outputs.iso_name }}
+          BUILD_NUM: ${{ needs.resolve.outputs.build_num }}
+        run: |
+          if [ -z "$IA_ACCESS_KEY_ID" ] || [ -z "$IA_SECRET_ACCESS_KEY" ]; then
+            echo "::error::IA_ACCESS_KEY_ID / IA_SECRET_ACCESS_KEY secrets not set"
+            exit 1
+          fi
+          python3 -m pip install --quiet internetarchive
+          mkdir -p ia-stage
+          gh release download "$TAG" -D ia_dl -p "${ISO_NAME}*"
+          if [ -f "ia_dl/$ISO_NAME" ]; then
+            mv "ia_dl/$ISO_NAME" "ia-stage/$ISO_NAME"
+          else
+            cat ia_dl/"${ISO_NAME}".part* > "ia-stage/$ISO_NAME"
+          fi
+          mv "ia_dl/${ISO_NAME}.sha256" "ia-stage/${ISO_NAME}.sha256"
+          rm -rf ia_dl
+          (cd ia-stage && sha256sum -c "${ISO_NAME}.sha256")
+
+          IA_ID="${IA_ITEM_PREFIX:-layoffos}-build-${BUILD_NUM}"
+          ia upload "$IA_ID" "ia-stage/$ISO_NAME" "ia-stage/${ISO_NAME}.sha256" \
+            --metadata="mediatype:software" \
+            --metadata="title:Layoff OS Golden Gate (Build #${BUILD_NUM})" \
+            --metadata="creator:Tamiz Uddin" \
+            --metadata="description:Arch Linux with a Golden Gate Liquid Glass desktop (KDE Plasma 6 on Wayland)." \
+            --metadata="subject:linux;archlinux;kde;plasma;layoffos" \
+            --retries 3
+          rm -rf ia-stage
+
+          ARCHIVE_URL="https://archive.org/download/$IA_ID/$ISO_NAME"
+          ARCHIVE_DETAILS="https://archive.org/details/$IA_ID"
+          echo "url=$ARCHIVE_URL" >> "$GITHUB_OUTPUT"
+          echo "details_url=$ARCHIVE_DETAILS" >> "$GITHUB_OUTPUT"
+          echo "$ARCHIVE_URL"
+
+  finalize:
+    needs: [resolve, sourceforge, archive]
+    if: |
+      always() &&
+      needs.resolve.result == 'success' &&
+      (needs.sourceforge.result == 'success' || needs.sourceforge.result == 'skipped') &&
+      (needs.archive.result == 'success' || needs.archive.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update GitHub Release notes with synced mirror links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          BUILD_NUM: ${{ needs.resolve.outputs.build_num }}
+          ISO_NAME: ${{ needs.resolve.outputs.iso_name }}
+          IA_URL: ${{ needs.archive.outputs.url }}
+          IA_DETAILS: ${{ needs.archive.outputs.details_url }}
+          SF_OK: ${{ needs.sourceforge.result }}
+        run: |
+          notes="Automated cloud build of **Layoff OS (Golden Gate Edition)**.\n"
+          notes+="- ISO: \`$ISO_NAME\`\n"
+          if [ -z "$IA_URL" ]; then
+            existing_body=$(gh release view "$TAG" --json body --jq '.body')
+            IA_URL=$(printf '%s\n' "$existing_body" | grep -oE 'https://archive\.org/download/[^[:space:])]+\.iso' | head -n 1 || true)
+            IA_DETAILS=$(printf '%s\n' "$existing_body" | grep -oE 'https://archive\.org/details/[^[:space:])]+' | head -n 1 || true)
+          fi
+          if [ -n "$IA_URL" ]; then
+            notes+="- Internet Archive (direct ISO): $IA_URL\n"
+            [ -n "$IA_DETAILS" ] && notes+="- Internet Archive item page (includes \`.torrent\`): $IA_DETAILS\n"
+          fi
+          if [ "$SF_OK" = "success" ]; then
+            notes+="- SourceForge mirror: https://sourceforge.net/projects/layoffos/files/build-${BUILD_NUM}/${ISO_NAME}/download\n"
+          fi
+          notes+="- If split into \`.part00\`, \`.part01\`, reassemble with:\n  \`cat ${ISO_NAME}.part* > ${ISO_NAME}\`\n"
+          notes+="- Check the download: \`sha256sum -c ${ISO_NAME}.sha256\`\n"
+          notes+="- Installed systems get updates from the \`[layoffos]\` pacman repository (the \`repo\` release); no reinstall needed."
+          printf '%b' "$notes" | gh release edit "$TAG" --notes-file -

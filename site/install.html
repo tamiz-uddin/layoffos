@@ -585,10 +585,13 @@ sync</pre>
   fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=20", { headers: { Accept: "application/vnd.github+json" } })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (releases) {
-      var rel = releases.find(function (r) {
+      var isBuild = function (r) {
         return !r.draft && !r.prerelease && /^build-\d+$/.test(r.tag_name) &&
           r.assets.some(function (a) { return /\.iso\.sha256$/.test(a.name); });
-      });
+      };
+      var rel = releases.find(function (r) {
+        return isBuild(r) && /https:\/\/archive\.org\/download\//.test(r.body || "");
+      }) || releases.find(isBuild);
       if (!rel) return;
       var sha = rel.assets.find(function (a) { return /\.iso\.sha256$/.test(a.name); });
       var iso = sha.name.replace(/\.sha256$/, "");
