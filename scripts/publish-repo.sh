@@ -8,6 +8,10 @@
 # and deletes older ones. Refuses to publish unsigned packages.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# gh finds the repository from the git checkout; the uploads run from a
+# staging folder outside it, so name the repository once for every call.
+GH_REPO="${GH_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
+export GH_REPO
 
 TAG=repo
 REPO_NAME=layoffos
