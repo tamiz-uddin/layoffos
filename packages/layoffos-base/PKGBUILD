@@ -29,6 +29,10 @@ depends=(
   'plymouth'
   'mkinitcpio'
   'ttf-inter-static'     # static: provides the "Inter" family the configs request
+  'earlyoom'
+  'power-profiles-daemon'
+  'thermald'
+  'zram-generator'
   'macos-golden-gate-kde'
 )
 optdepends=(
@@ -36,7 +40,6 @@ optdepends=(
   'bluez-utils: Bluetooth controls in layoffos-ask'
   'psmisc: fuser, used by layoffos-dropshelf'
   'firefox: Golden Gate Firefox defaults'
-  'zram-generator: compressed swap in RAM (config included)'
 )
 backup=('usr/share/sddm/themes/breeze/theme.conf.user')
 install=layoffos-base.install
@@ -51,6 +54,7 @@ package() {
             "$pkgdir"/usr/lib/layoffos/apply-branding \
             "$pkgdir"/usr/lib/layoffos/apply-splash \
             "$pkgdir"/usr/lib/layoffos/pill-status \
+            "$pkgdir"/usr/lib/layoffos/sync-user-configs \
             "$pkgdir"/usr/lib/layoffos/update-check \
             "$pkgdir"/etc/skel/.config/plasma-workspace/env/qt-style.sh
 

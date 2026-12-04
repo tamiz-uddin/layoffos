@@ -164,6 +164,96 @@ class TestThemeSyncAndBranding(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (root / "usr/share/themes").iterdir()), ["MacTahoeLiquidKde-Dark"])
             self.assertIn("Hidden=true", (root / "usr/share/icons/breeze/index.theme").read_text(encoding="utf-8"))
 
+    def test_sync_user_configs_migrates_updates_and_preserves_custom(self) -> None:
+        sync_mod = _load_script("sync_user_configs_mod", LIB_DIR / "sync-user-configs")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skel = root / "skel"
+            home = root / "home"
+            cfg = home / ".config"
+            state = home / ".local" / "state"
+            (skel / ".config" / "plasma-workspace" / "env").mkdir(parents=True)
+            cfg.mkdir(parents=True)
+
+            (skel / ".config" / "kwinrc").write_text(
+                "[Compositing]\nAllowTearing=false\nGLPreferBufferSwap=a\nLatencyPolicy=Medium\n"
+                "[Effect-scale]\nDuration=180\nInScale=0.92\n",
+                encoding="utf-8",
+            )
+            (skel / ".config" / "kdeglobals").write_text(
+                "[KDE]\nAnimationDurationFactor=0.8\n",
+                encoding="utf-8",
+            )
+            (skel / ".config" / "chrome-flags.conf").write_text("--enable-smooth-scrolling\n", encoding="utf-8")
+            (skel / ".config" / "plasma-workspace" / "env" / "qt-style.sh").write_text(
+                "export QT_STYLE_OVERRIDE=MacTahoe\n",
+                encoding="utf-8",
+            )
+
+            # Simulate an already-installed user with older Layoff OS defaults + custom tweaks.
+            (cfg / "kwinrc").write_text(
+                "[Compositing]\nLatencyPolicy=Low\n[Windows]\nFocusPolicy=ClickToFocus\n",
+                encoding="utf-8",
+            )
+            (cfg / "kdeglobals").write_text(
+                "[KDE]\nAnimationDurationFactor=1.0\nSingleClick=false\n",
+                encoding="utf-8",
+            )
+
+            changed = sync_mod.sync_user_configs(
+                skel_root=skel, home_dir=home, cfg_dir=cfg, state_dir=state, reconfigure=False
+            )
+            self.assertIn(".config/kwinrc", changed)
+            self.assertIn(".config/kdeglobals", changed)
+            self.assertIn(".config/chrome-flags.conf", changed)
+            self.assertTrue((cfg / "plasma-workspace" / "env" / "qt-style.sh").exists())
+
+            kw = configparser.ConfigParser(interpolation=None)
+            kw.optionxform = str
+            kw.read(cfg / "kwinrc", encoding="utf-8")
+            self.assertEqual(kw.get("Compositing", "GLPreferBufferSwap"), "a")
+            self.assertEqual(kw.get("Compositing", "LatencyPolicy"), "Medium")
+            self.assertEqual(kw.get("Effect-scale", "Duration"), "180")
+            self.assertEqual(kw.get("Windows", "FocusPolicy"), "ClickToFocus")
+
+            kg = configparser.ConfigParser(interpolation=None)
+            kg.optionxform = str
+            kg.read(cfg / "kdeglobals", encoding="utf-8")
+            self.assertEqual(kg.get("KDE", "AnimationDurationFactor"), "0.8")
+            self.assertEqual(kg.get("KDE", "SingleClick"), "false")
+
+            # Running again immediately makes no changes.
+            self.assertEqual(
+                sync_mod.sync_user_configs(skel_root=skel, home_dir=home, cfg_dir=cfg, state_dir=state, reconfigure=False),
+                [],
+            )
+
+            # Simulate user customizing Effect-scale.Duration, while leaving LatencyPolicy untouched.
+            kw.set("Effect-scale", "Duration", "250")
+            with (cfg / "kwinrc").open("w", encoding="utf-8") as fh:
+                kw.write(fh, space_around_delimiters=False)
+
+            # Simulate future layoffos-base upgrade updating skel defaults.
+            (skel / ".config" / "kwinrc").write_text(
+                "[Compositing]\nAllowTearing=false\nGLPreferBufferSwap=a\nLatencyPolicy=High\n"
+                "[Effect-scale]\nDuration=140\nInScale=0.92\n",
+                encoding="utf-8",
+            )
+            (skel / ".config" / "chrome-flags.conf").write_text("--enable-smooth-scrolling\n--ozone-platform-hint=auto\n", encoding="utf-8")
+
+            changed2 = sync_mod.sync_user_configs(
+                skel_root=skel, home_dir=home, cfg_dir=cfg, state_dir=state, reconfigure=False
+            )
+            self.assertIn(".config/kwinrc", changed2)
+            self.assertIn(".config/chrome-flags.conf", changed2)
+
+            kw2 = configparser.ConfigParser(interpolation=None)
+            kw2.optionxform = str
+            kw2.read(cfg / "kwinrc", encoding="utf-8")
+            self.assertEqual(kw2.get("Compositing", "LatencyPolicy"), "High")
+            self.assertEqual(kw2.get("Effect-scale", "Duration"), "250")  # user override preserved!
+            self.assertIn("--ozone-platform-hint=auto", (cfg / "chrome-flags.conf").read_text(encoding="utf-8"))
+
 
 class TestAppsAndPillStatus(unittest.TestCase):
     def test_pill_status_reads_local_state(self) -> None:

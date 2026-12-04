@@ -39,8 +39,9 @@ if [ ! -f "$MARKER" ]; then
     ' || true
 fi
 
-# Every-boot sync: Kvantum/GTK/portals/Plasma/Wallpaper/KWin + top bar & centered dock
+# Every-boot sync: user defaults migration, Kvantum/GTK/portals/Plasma/Wallpaper/KWin + top bar & centered dock
 systemctl --user enable --now layoffos-theme-sync.path >/dev/null 2>&1 || true
+/usr/bin/python3 /usr/lib/layoffos/sync-user-configs || true
 /usr/bin/layoffos-theme-sync || true
 /usr/bin/layoffos-restore-panels || true
 

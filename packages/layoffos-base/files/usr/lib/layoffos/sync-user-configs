@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Sync Layoff OS managed /etc/skel defaults into an existing user home safely.
+
+Runs on login so upgrades to layoffos-base deliver new compositor/UI defaults
+and managed drop-in files to already-installed user accounts without clobbering
+keys the user explicitly customized afterwards.
+"""
+from __future__ import annotations
+
+import configparser
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+MANAGED_INI: dict[str, tuple[tuple[str, str], ...]] = {
+    "kwinrc": (
+        ("Compositing", "AllowTearing"),
+        ("Compositing", "AnimationCurve"),
+        ("Compositing", "GLPreferBufferSwap"),
+        ("Compositing", "LatencyPolicy"),
+        ("Effect-magiclamp", "AnimationDuration"),
+        ("Effect-scale", "Duration"),
+        ("Effect-scale", "InScale"),
+        ("Plugins", "kwin4_effect_fadingpopupsEnabled"),
+        ("Plugins", "kwin4_effect_scaleEnabled"),
+        ("Plugins", "kwin4_effect_magiclampEnabled"),
+        ("Plugins", "liquidglassEnabled"),
+        ("Plugins", "kwin4_effect_shapecornersEnabled"),
+    ),
+    "kdeglobals": (
+        ("KDE", "AnimationDurationFactor"),
+    ),
+    "baloofilerc": (
+        ("Basic Settings", "Indexing-Enabled"),
+    ),
+}
+
+# Relative paths under skel_root; `.config/...` maps into cfg_dir so XDG_CONFIG_HOME
+# overrides (and isolated tests) resolve cleanly.
+MANAGED_FILES: tuple[str, ...] = (
+    ".config/chrome-flags.conf",
+    ".config/fish/conf.d/golden-gate.fish",
+    ".config/plasma-workspace/env/qt-style.sh",
+    ".config/fastfetch/config.jsonc",
+    ".config/starship.toml",
+    ".local/share/konsole/GoldenGateGlass.colorscheme",
+    ".local/share/konsole/GoldenGate.profile",
+)
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _read_ini(path: Path) -> configparser.ConfigParser:
+    cp = configparser.ConfigParser(interpolation=None, strict=False)
+    cp.optionxform = str
+    if path.is_file():
+        cp.read(path, encoding="utf-8")
+    return cp
+
+
+def _write_ini(path: Path, cp: configparser.ConfigParser) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as fh:
+        cp.write(fh, space_around_delimiters=False)
+
+
+def _load_state(state_file: Path) -> dict[str, dict[str, str]]:
+    if state_file.is_file():
+        try:
+            data = json.loads(state_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {
+                    "managed_ini": dict(data.get("managed_ini") or {}),
+                    "managed_files": dict(data.get("managed_files") or {}),
+                }
+        except (OSError, ValueError, TypeError):
+            pass
+    return {"managed_ini": {}, "managed_files": {}}
+
+
+def _save_state(state_file: Path, state: dict[str, dict[str, str]]) -> None:
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _dest_for_rel(rel: str, home_dir: Path, cfg_dir: Path) -> Path:
+    prefix = ".config/"
+    if rel.startswith(prefix):
+        return cfg_dir / rel[len(prefix):]
+    return home_dir / rel
+
+
+def sync_user_configs(
+    *,
+    skel_root: Path | None = None,
+    home_dir: Path | None = None,
+    cfg_dir: Path | None = None,
+    state_dir: Path | None = None,
+    reconfigure: bool = True,
+) -> list[str]:
+    """Synchronize managed Layoff OS defaults from skel_root into a user home.
+
+    Returns the relative names of files modified in the user's configuration.
+    """
+    skel = skel_root or Path("/etc/skel")
+    home = home_dir or Path.home()
+    cfg = cfg_dir or Path(os.environ.get("XDG_CONFIG_HOME") or (home / ".config"))
+    sdir = state_dir or Path(os.environ.get("XDG_STATE_HOME") or (home / ".local/state"))
+    if not skel.is_dir():
+        return []
+
+    state_file = sdir / "layoffos-user-defaults.json"
+    state = _load_state(state_file)
+    managed_ini = state["managed_ini"]
+    managed_files = state["managed_files"]
+    changed: list[str] = []
+
+    for rel in MANAGED_FILES:
+        src = skel / rel
+        if not src.is_file():
+            continue
+        skel_hash = _sha256(src)
+        dst = _dest_for_rel(rel, home, cfg)
+        prev_hash = managed_files.get(rel)
+        if not dst.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            if rel.endswith(".sh"):
+                dst.chmod(0o755)
+            changed.append(rel)
+        elif prev_hash and prev_hash != skel_hash and _sha256(dst) == prev_hash:
+            shutil.copy2(src, dst)
+            if rel.endswith(".sh"):
+                dst.chmod(0o755)
+            changed.append(rel)
+        managed_files[rel] = _sha256(dst)
+
+    for rel_name, keys in MANAGED_INI.items():
+        src = skel / ".config" / rel_name
+        if not src.is_file():
+            continue
+        skel_cp = _read_ini(src)
+        dst = cfg / rel_name
+        user_cp = _read_ini(dst)
+        ini_dirty = False
+
+        for section, option in keys:
+            if not skel_cp.has_option(section, option):
+                continue
+            skel_val = skel_cp.get(section, option)
+            state_key = f"{rel_name}::{section}::{option}"
+            prev_val = managed_ini.get(state_key)
+            user_val = user_cp.get(section, option) if user_cp.has_option(section, option) else None
+
+            should_apply = (
+                user_val is None
+                or prev_val is None
+                or (skel_val != prev_val and user_val == prev_val)
+            )
+            if should_apply and user_val != skel_val:
+                if not user_cp.has_section(section):
+                    user_cp.add_section(section)
+                user_cp.set(section, option, skel_val)
+                ini_dirty = True
+            managed_ini[state_key] = skel_val
+
+        if ini_dirty:
+            _write_ini(dst, user_cp)
+            changed.append(f".config/{rel_name}")
+
+    _save_state(state_file, state)
+
+    if reconfigure and ".config/kwinrc" in changed and shutil.which("qdbus6"):
+        try:
+            subprocess.run(
+                ["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=8,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    return changed
+
+
+if __name__ == "__main__":
+    sync_user_configs()

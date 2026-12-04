@@ -8,10 +8,20 @@ name: Publish Layoff OS package repository
 #   LAYOFFOS_GPG_KEY_ID       its full 40-character fingerprint
 # The key must not have a passphrase; use a dedicated signing key for this.
 
-# Runs only when started by hand (Actions > Publish Layoff OS package
-# repository > Run workflow, or: gh workflow run publish-repo.yml), so a push
-# never releases an update by itself.
+# Automatically validates and publishes whenever package sources, AUR definitions,
+# or repo packaging scripts are pushed to main, and can also be run manually
+# via workflow_dispatch (e.g., `gh workflow run publish-repo.yml`).
+# Note: AUR packages in `aur/*` are rebuilt only when their PKGBUILD pkgver/pkgrel changes.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'packages/**'
+      - 'aur/**'
+      - 'scripts/build-packages.sh'
+      - 'scripts/publish-repo.sh'
+      - 'tests/**'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +32,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Shell scripts (shellcheck, errors only)
+        run: |
+          files=$(grep -rlE '^#!.*(bash|/sh)' scripts packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos packages/layoffos-base/files/etc/skel)
+          shellcheck -S error $files
+
+      - name: Python syntax & unit tests
+        run: |
+          files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py)
+          for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
+          python3 -B -m unittest discover -s tests -v
+
   publish:
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
