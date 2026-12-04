@@ -33,10 +33,10 @@
 
 | | |
 |---|---|
-| **Golden Gate Dark** | One consistent dark look across Plasma, Kvantum, GTK 3/4, Aurorae window decorations, icons and cursors. Layoff OS is dark only: light mode is not offered, and is switched back if picked elsewhere. |
+| **Golden Gate Dark** | One consistent dark look across Plasma, Kvantum, GTK 3/4, Aurorae window decorations, icons and cursors. Layoff OS ships only Golden Gate Dark; light and extra themes are removed. |
 | **Liquid Glass** | Translucent panels, menus and windows. `layoffos-glass` sets transparency from Clear to Frosted to Tinted, has a Reduce Transparency mode, and offers window corner presets. |
-| **macOS-style layout** | Global menu top bar, Control Center, the `LivePill` media and status capsule, and a centred Dock that always stays visible; maximised windows stop above it. |
-| **Own apps** | `layoffos-about`, `layoffos-ask` (command overlay), `layoffos-modes`, `layoffos-updater`, `layoffos-dev-setup` and `layoffos-dropshelf`. |
+| **macOS-style layout** | Global menu top bar, Control Center, the `LivePill` capsule (media, Focus Modes, Ghost Mode and pending updates), and a centred Dock that always stays visible; maximised windows stop above it. |
+| **Own apps** | `layoffos-about`, `layoffos-ask` (command palette & app launcher), `layoffos-modes`, `layoffos-ghost`, `layoffos-updater`, `layoffos-dev-setup` and `layoffos-dropshelf` (persistent staging shelf). |
 | **Self-healing panels** | `layoffos-restore-panels` puts the top bar and the Dock back if they go missing or drift from the Layoff OS layout. |
 | **Easy install** | Boots into a live desktop; the Calamares installer turns it into a normal Arch install. |
 | **Signed updates** | Layoff OS changes arrive with `pacman -Syu` from a signed `[layoffos]` repository. Software Update tells you when they are ready. |
@@ -332,6 +332,7 @@ scripts/
   export-signing-key.sh       writes the public signing key into packages/layoffos-keyring/
   setup-signing-key.sh        one-time: creates the signing key, sets the GitHub secrets
   setup-sourceforge-key.sh    one-time: CI key for uploading ISOs to SourceForge
+tests/                  unit tests for layoffos-base apps, branding and theme sync
 ```
 
 ---
