@@ -26,6 +26,7 @@ scripts/
   publish-repo.sh     uploads the signed repository to the "repo" GitHub Release (CI)
   enable-updates.sh   one-time switch to package updates for machines from older ISOs
   export-signing-key.sh  writes the public signing key into packages/layoffos-keyring/
+  setup-signing-key.sh   one-time: creates the signing key, sets the GitHub secrets
 ```
 
 ---
@@ -180,20 +181,17 @@ push to main ─► publish-repo.yml: build + sign ─► GitHub Release "repo" 
 
 ### One-time setup: the signing key
 
-Use a dedicated key for this, without a passphrase (CI signs unattended). Keep an offline backup of the secret key and its revocation certificate (`~/.gnupg/openpgp-revocs.d/`).
+Use a dedicated key for this, without a passphrase (CI signs unattended). On your own machine, with `gh` logged in:
 
 ```sh
-gpg --batch --passphrase '' --quick-gen-key "Layoff OS package signing" ed25519 sign 3y
-FPR=$(gpg --with-colons --list-secret-keys "Layoff OS package signing" | awk -F: '$1=="fpr"{print $10; exit}')
-bash scripts/export-signing-key.sh "$FPR"          # writes the PUBLIC key into packages/layoffos-keyring/
-gpg --armor --export-secret-keys "$FPR" | gh secret set LAYOFFOS_GPG_PRIVATE_KEY
-gh secret set LAYOFFOS_GPG_KEY_ID --body "$FPR"
-git add packages/layoffos-keyring && git commit -m "Add repository signing key"
+bash scripts/setup-signing-key.sh
 ```
+
+It creates the key in your GnuPG keyring, writes the public key into `packages/layoffos-keyring/`, sets the `LAYOFFOS_GPG_PRIVATE_KEY` and `LAYOFFOS_GPG_KEY_ID` secrets (the secret key goes from `gpg` straight into `gh secret set`, never to a file or the screen) and puts the fingerprint below. Then commit `packages/layoffos-keyring` and `README.md` and push: the publish workflow starts by itself. Keep an offline backup of the secret key and its revocation certificate (`~/.gnupg/openpgp-revocs.d/`).
 
 Publish the fingerprint here so people can check it when they run `enable-updates.sh`:
 
-**Signing key fingerprint:** _not created yet_
+**Signing key fingerprint:** `EEE5 8B9F 9956 C82A DF80 401C 0CF2 798D 5FEE 4EB6`
 
 Before the key expires, extend it (`gpg --quick-set-expire "$FPR" 3y`), re-run `export-signing-key.sh`, update the secret and commit: the new `layoffos-keyring` reaches installed systems as a normal update.
 
