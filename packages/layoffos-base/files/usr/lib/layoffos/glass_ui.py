@@ -36,8 +36,6 @@ def read_theme_state() -> dict[str, object]:
     if kdeglobals.is_file():
         try:
             cp.read(kdeglobals, encoding="utf-8")
-            scheme = cp.get("General", "ColorScheme", fallback="MacTahoeLiquidKdeDark")
-            dark = "dark" in scheme.lower()
             opacity = cp.getint("MacTahoeLiquidKde", "GlassOpacity", fallback=65)
             reduce_trans = cp.getboolean("MacTahoeLiquidKde", "ReduceTransparency", fallback=False)
         except (OSError, ValueError):

@@ -28,14 +28,31 @@ VENDOR_URL="https://tamiz.pro/"
 LOGO=layoffos
 """
 
-# Removed so the theme pickers and app launcher only show Layoff OS choices.
+# Removed so theme pickers and the app launcher only show the single Layoff OS dark theme.
 REMOVE_PATHS = [
     "/usr/share/plasma/look-and-feel/org.kde.air",
     "/usr/share/plasma/look-and-feel/org.kde.oxygen",
     "/usr/share/plasma/look-and-feel/org.kde.oxygenlight",
     "/usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop",
+    "/usr/share/plasma/look-and-feel/org.kde.breeze.desktop",
+    "/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.light",
     "/usr/share/plasma/desktoptheme/air",
     "/usr/share/plasma/desktoptheme/oxygen",
+    "/usr/share/plasma/desktoptheme/default",
+    "/usr/share/plasma/desktoptheme/breeze-light",
+    "/usr/share/plasma/desktoptheme/breeze-dark",
+    "/usr/share/plasma/desktoptheme/MacTahoeLiquidKde-Light",
+    "/usr/share/color-schemes/BreezeClassic.colors",
+    "/usr/share/color-schemes/BreezeLight.colors",
+    "/usr/share/color-schemes/BreezeDark.colors",
+    "/usr/share/color-schemes/MacTahoeLiquidKdeLight.colors",
+    "/usr/share/aurorae/themes/MacGoldenGateLiquidKde-Light",
+    "/usr/share/Kvantum/mac-tahoe-liquid-kde",
+    "/usr/share/Kvantum/mac-tahoe-liquid-kdeFinder",
+    "/usr/share/themes/Breeze",
+    "/usr/share/themes/Breeze-Dark",
+    "/usr/share/themes/MacTahoeLiquidKde-Light",
+    "/usr/share/icons/MacTahoeLiquidKde",
     "/usr/share/applications/calamares.desktop",
     "/usr/share/applications/org.kde.plasma-welcome.desktop",
     "/usr/share/applications/assistant.desktop",
@@ -52,6 +69,20 @@ REMOVE_PATHS = [
     "/etc/xdg/autostart/kup-daemon.desktop",
 ]
 
+REMOVE_GLOBS = [
+    ("/usr/share/color-schemes", "Kv*.colors"),
+    ("/usr/share/color-schemes", "Kvantum*.colors"),
+    ("/usr/share/Kvantum", "Kv*"),
+    ("/usr/share/Kvantum", "Kvantum*"),
+]
+
+
+def _remove_path(p: Path) -> None:
+    if p.is_dir() and not p.is_symlink():
+        shutil.rmtree(p)
+    elif p.exists() or p.is_symlink():
+        p.unlink()
+
 
 def write_os_release() -> None:
     usr = Path("/usr/lib/os-release")
@@ -66,101 +97,75 @@ def write_os_release() -> None:
 
 def remove_clutter() -> None:
     for p in map(Path, REMOVE_PATHS):
-        if p.is_dir() and not p.is_symlink():
-            shutil.rmtree(p)
-        elif p.exists() or p.is_symlink():
-            p.unlink()
+        _remove_path(p)
+    for base_dir, pattern in REMOVE_GLOBS:
+        base = Path(base_dir)
+        if base.is_dir():
+            for match in base.glob(pattern):
+                _remove_path(match)
 
 
 def replace_global_themes() -> None:
-    """Replace Breeze global themes with the Fluid Glass Light/Dark packages."""
+    """Keep a single Fluid Glass Dark Global Theme via org.kde.breezedark.desktop."""
     laf_root = Path("/usr/share/plasma/look-and-feel")
-    for target_id, src_id, mode, color_id in (
-        ("org.kde.breeze.desktop", "org.kde.mac-tahoe-liquid-kde.light", "Light", "MacTahoeLiquidKdeLight"),
-        ("org.kde.breezedark.desktop", "org.kde.mac-tahoe-liquid-kde.dark", "Dark", "MacTahoeLiquidKdeDark"),
-    ):
-        src_dir = laf_root / src_id
-        dst_dir = laf_root / target_id
-        if not src_dir.is_dir():
+    target_id = "org.kde.breezedark.desktop"
+    src_id = "org.kde.mac-tahoe-liquid-kde.dark"
+    color_id = "MacTahoeLiquidKdeDark"
+    src_dir = laf_root / src_id
+    dst_dir = laf_root / target_id
+    if not src_dir.is_dir():
+        return
+    if dst_dir.exists():
+        shutil.rmtree(dst_dir)
+    shutil.copytree(src_dir, dst_dir)
+
+    meta = dst_dir / "metadata.json"
+    if meta.is_file():
+        d = json.loads(meta.read_text(encoding="utf-8"))
+        kp = d.setdefault("KPlugin", {})
+        kp["Id"] = target_id
+        kp["Name"] = "Layoff OS Fluid Glass Dark"
+        kp["Description"] = "Layoff OS Pure Fluid Glass Dark — Built-in System Theme by Tamiz Uddin"
+        kp["Authors"] = [{"Name": "Tamiz Uddin"}]
+        kp["Website"] = "https://tamiz.pro"
+        kp.pop("NoDisplay", None)
+        meta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    defaults_f = dst_dir / "contents" / "defaults"
+    if defaults_f.is_file():
+        dt = defaults_f.read_text(encoding="utf-8")
+        dt = re.sub(r"^LookAndFeelPackage=.*$", f"LookAndFeelPackage={target_id}", dt, flags=re.M)
+        dt = re.sub(r"^ColorScheme=.*$", f"ColorScheme={color_id}", dt, flags=re.M)
+        defaults_f.write_text(dt, encoding="utf-8")
+
+    # Hide the duplicate source entry in the picker (kept on disk for mac-tahoe-theme-switch)
+    src_meta = src_dir / "metadata.json"
+    if src_meta.is_file():
+        sd = json.loads(src_meta.read_text(encoding="utf-8"))
+        sd.setdefault("KPlugin", {})["NoDisplay"] = True
+        src_meta.write_text(json.dumps(sd, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def hide_extra_icon_themes() -> None:
+    """Hide fallback icon themes from pickers while keeping inheritance intact."""
+    icons_root = Path("/usr/share/icons")
+    for name in ("MacTahoeLiquidKde-Icons", "breeze", "breeze-dark"):
+        idx = icons_root / name / "index.theme"
+        if not idx.is_file():
             continue
-        if dst_dir.exists():
-            shutil.rmtree(dst_dir)
-        shutil.copytree(src_dir, dst_dir)
-
-        meta = dst_dir / "metadata.json"
-        if meta.is_file():
-            d = json.loads(meta.read_text(encoding="utf-8"))
-            kp = d.setdefault("KPlugin", {})
-            kp["Id"] = target_id
-            kp["Name"] = f"Layoff OS Fluid Glass {mode}"
-            kp["Description"] = f"Layoff OS Pure Fluid Glass {mode} — Built-in System Theme by Tamiz Uddin"
-            kp["Authors"] = [{"Name": "Tamiz Uddin"}]
-            kp["Website"] = "https://tamiz.pro"
-            kp.pop("NoDisplay", None)
-            meta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-        defaults_f = dst_dir / "contents" / "defaults"
-        if defaults_f.is_file():
-            dt = defaults_f.read_text(encoding="utf-8")
-            dt = re.sub(r"^LookAndFeelPackage=.*$", f"LookAndFeelPackage={target_id}", dt, flags=re.M)
-            dt = re.sub(r"^ColorScheme=.*$", f"ColorScheme={color_id}", dt, flags=re.M)
-            defaults_f.write_text(dt, encoding="utf-8")
-
-        # Hide the duplicate source entry in the picker (kept on disk for mac-tahoe-theme-switch)
-        src_meta = src_dir / "metadata.json"
-        if src_meta.is_file():
-            sd = json.loads(src_meta.read_text(encoding="utf-8"))
-            sd.setdefault("KPlugin", {})["NoDisplay"] = True
-            src_meta.write_text(json.dumps(sd, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def replace_desktop_themes() -> None:
-    """Replace built-in Plasma desktop themes (default, breeze-light, breeze-dark)."""
-    dt_root = Path("/usr/share/plasma/desktoptheme")
-    for target_name, src_name, display_name in (
-        ("default", "MacTahoeLiquidKde-Dark", "Layoff OS Fluid Glass"),
-        ("breeze-light", "MacTahoeLiquidKde-Light", "Layoff OS Fluid Glass Light"),
-        ("breeze-dark", "MacTahoeLiquidKde-Dark", "Layoff OS Fluid Glass Dark"),
-    ):
-        src_dir = dt_root / src_name
-        dst_dir = dt_root / target_name
-        if not src_dir.is_dir():
-            continue
-        if dst_dir.exists():
-            shutil.rmtree(dst_dir)
-        shutil.copytree(src_dir, dst_dir)
-        meta = dst_dir / "metadata.json"
-        if meta.is_file():
-            d = json.loads(meta.read_text(encoding="utf-8"))
-            kp = d.setdefault("KPlugin", {})
-            kp["Id"] = target_name
-            kp["Name"] = display_name
-            kp["Description"] = f"{display_name} — Built-in Plasma Fluid Glass Theme by Tamiz Uddin"
-            kp["Authors"] = [{"Name": "Tamiz Uddin"}]
-            kp["Website"] = "https://tamiz.pro"
-            meta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def replace_color_schemes() -> None:
-    """Replace BreezeLight/BreezeDark so Quick Settings stays on Fluid Glass."""
-    cs_root = Path("/usr/share/color-schemes")
-    for target_cs, src_cs, mode in (
-        ("BreezeLight.colors", "MacTahoeLiquidKdeLight.colors", "Light"),
-        ("BreezeDark.colors", "MacTahoeLiquidKdeDark.colors", "Dark"),
-    ):
-        src_f = cs_root / src_cs
-        if src_f.is_file():
-            txt = src_f.read_text(encoding="utf-8")
-            txt = re.sub(r"^Name=.*$", f"Name=Layoff OS Fluid Glass {mode} (System)", txt, flags=re.M)
-            (cs_root / target_cs).write_text(txt, encoding="utf-8")
+        txt = idx.read_text(encoding="utf-8")
+        if re.search(r"^Hidden=", txt, flags=re.M):
+            txt = re.sub(r"^Hidden=.*$", "Hidden=true", txt, flags=re.M)
+        else:
+            txt = txt.replace("[Icon Theme]\n", "[Icon Theme]\nHidden=true\n", 1)
+        idx.write_text(txt, encoding="utf-8")
 
 
 def main() -> None:
     write_os_release()
     remove_clutter()
     replace_global_themes()
-    replace_desktop_themes()
-    replace_color_schemes()
+    hide_extra_icon_themes()
 
 
 if __name__ == "__main__":

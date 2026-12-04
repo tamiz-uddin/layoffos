@@ -37,15 +37,14 @@ def _sync() -> None:
     cp.read(kdeglobals, encoding="utf-8")
     scheme = cp.get("General", "ColorScheme", fallback="MacTahoeLiquidKdeDark")
     if "dark" not in scheme.lower():
-        # Layoff OS is dark only. A light colour scheme or global theme picked
-        # in System Settings is switched straight back to Golden Gate Dark;
-        # the rest of this run then syncs every layer to dark.
+        # Layoff OS has only one dark theme. Any other colour scheme or global
+        # theme is switched straight back to Golden Gate Dark; the rest of this
+        # run then syncs every layer.
         try:
             subprocess.run(["mac-tahoe-theme-switch", "dark"], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, check=False, timeout=120)
         except (OSError, subprocess.TimeoutExpired):
             pass
-    dark = True
 
     # 1. Sync Kvantum (general + Dolphin/Finder profile)
     kv_path = cfg / "Kvantum" / "kvantum.kvconfig"
@@ -59,8 +58,8 @@ def _sync() -> None:
     if not kv.has_section("Applications"):
         kv.add_section("Applications")
 
-    target_kv = "mac-tahoe-liquid-kdeDark" if dark else "mac-tahoe-liquid-kde"
-    target_finder = "mac-tahoe-liquid-kdeFinderDark" if dark else "mac-tahoe-liquid-kdeFinder"
+    target_kv = "mac-tahoe-liquid-kdeDark"
+    target_finder = "mac-tahoe-liquid-kdeFinderDark"
     if kv.get("General", "theme", fallback="") != target_kv or kv.get("Applications", target_finder, fallback="") != "dolphin":
         kv.set("General", "theme", target_kv)
         for old_k in ("mac-tahoe-liquid-kdeFinder", "mac-tahoe-liquid-kdeFinderDark"):
@@ -71,10 +70,10 @@ def _sync() -> None:
             kv.write(fh, space_around_delimiters=False)
 
     # 2. Sync GTK 3 & GTK 4 settings.ini
-    gtk_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde-Light"
-    icon_theme = "MacTahoeLiquidKde-Icons-dark" if dark else "MacTahoeLiquidKde-Icons"
-    cursor_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde"
-    prefer_dark = "1" if dark else "0"
+    gtk_theme = "MacTahoeLiquidKde-Dark"
+    icon_theme = "MacTahoeLiquidKde-Icons-dark"
+    cursor_theme = "MacTahoeLiquidKde-Dark"
+    prefer_dark = "1"
 
     for sub in ("gtk-3.0", "gtk-4.0"):
         ini = cfg / sub / "settings.ini"
@@ -101,14 +100,13 @@ def _sync() -> None:
 
     # 3. Sync gsettings / xdg-desktop-portal (Firefox, Electron, GTK4/libadwaita live sync)
     if shutil.which("gsettings"):
-        color_pref = "prefer-dark" if dark else "default"
-        _run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", color_pref])
+        _run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"])
         _run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", gtk_theme])
         _run(["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", icon_theme])
         _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", cursor_theme])
 
     # 4. Sync Icons & main built-in LookAndFeelPackage in kdeglobals (only if mismatched)
-    target_laf = "org.kde.breezedark.desktop" if dark else "org.kde.breeze.desktop"
+    target_laf = "org.kde.breezedark.desktop"
     kde_changed = False
     if cp.get("Icons", "Theme", fallback="") != icon_theme:
         if not cp.has_section("Icons"):
@@ -138,7 +136,7 @@ def _sync() -> None:
             kc.write(fh, space_around_delimiters=False)
 
     # 6. Sync Plasma desktop theme LIVE (via plasma-apply-desktoptheme so plasmashell reloads immediately)
-    plasma_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde-Light"
+    plasma_theme = "MacTahoeLiquidKde-Dark"
     plasmarc = cfg / "plasmarc"
     pm = configparser.ConfigParser(interpolation=None)
     pm.optionxform = str
@@ -155,12 +153,8 @@ def _sync() -> None:
             with plasmarc.open("w", encoding="utf-8") as fh:
                 pm.write(fh, space_around_delimiters=False)
 
-    # 7. Sync MacGoldenGate Light/Dark wallpaper (desktop + lock screen, preserving custom wallpapers)
-    wp_path = (
-        "/usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg"
-        if dark
-        else "/usr/share/wallpapers/MacGoldenGate/contents/images/4480x3088.jpg"
-    )
+    # 7. Sync MacGoldenGate Dark wallpaper (desktop + lock screen, preserving custom wallpapers)
+    wp_path = "/usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg"
     wp_img = f"file://{wp_path}"
     if Path(wp_path).is_file():
         js = f"""
@@ -195,7 +189,7 @@ def _sync() -> None:
                 lk.write(fh, space_around_delimiters=False)
 
     # 8. Sync KWin Aurorae v2 window decoration + reconfigure KWin
-    aurorae_theme = "__aurorae__svg__MacGoldenGateLiquidKde-Dark" if dark else "__aurorae__svg__MacGoldenGateLiquidKde-Light"
+    aurorae_theme = "__aurorae__svg__MacGoldenGateLiquidKde-Dark"
     kwinrc = cfg / "kwinrc"
     kw = configparser.ConfigParser(interpolation=None)
     kw.optionxform = str

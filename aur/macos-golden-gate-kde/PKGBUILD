@@ -1,8 +1,8 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=9
-pkgdesc="Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
+pkgrel=10
+pkgdesc="Golden Gate Liquid Glass shell, dock, control center, and Dark theme for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
 license=('GPL-3.0-or-later')
@@ -62,14 +62,12 @@ source=(
   'KDE-Rounded-Corners-0.11.0.tar.gz::https://github.com/matinlotfali/KDE-Rounded-Corners/archive/refs/tags/v0.11.0.tar.gz'
   'liquidglass-kde-widgets.tar.zst::https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/raw/d811917b7b4df83bd2b06470607580e92341a800/src/offline/desktop-widgets/liquidglass-kde-widgets.tar.zst'
   'host-plasmoids.tar.zst'
-  'wallpaper-light.jpg'
   'wallpaper-dark.jpg'
 )
 noextract=('host-plasmoids.tar.zst')
 sha256sums=(
   'SKIP'
   '73833c9835262ad212075539edad771af75adc5be62ef027e55e09da2b97f0cb'
-  'SKIP'
   'SKIP'
   'SKIP'
   'SKIP'
@@ -235,23 +233,20 @@ PYEOF
 
   chmod -R a+rX "${pkgdir}/usr/share/plasma/plasmoids"
 
-  # Install Plasma desktop themes (Light & Dark) with true Pure Fluid Glass SVGs & Layoff OS branding
+  # Install Plasma desktop theme (Dark only) with true Pure Fluid Glass SVGs & Layoff OS branding
   install -d "${pkgdir}/usr/share/plasma/desktoptheme"
-  cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/plasma/desktoptheme/"
   cp -a "${srcdir}/src/offline/plasma-theme/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/plasma/desktoptheme/"
 
-  # Install Look-and-Feel packages under their KPlugin.Id (Light & Dark) with Layoff OS Fluid Glass branding
+  # Install Look-and-Feel package under its KPlugin.Id (Dark only) with Layoff OS Fluid Glass branding
   install -d "${pkgdir}/usr/share/plasma/look-and-feel"
-  cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Light" \
-    "${pkgdir}/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.light"
   cp -a "${srcdir}/src/offline/look-and-feel/MacTahoeLiquidKde-Dark" \
     "${pkgdir}/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark"
 
-  # Install Color Schemes (Light & Dark) branded as Layoff OS Fluid Glass
+  # Install Color Scheme (Dark only) branded as Layoff OS Fluid Glass
   install -d "${pkgdir}/usr/share/color-schemes"
-  cp -a "${srcdir}/src/offline/color-schemes/"MacTahoeLiquidKde*.colors "${pkgdir}/usr/share/color-schemes/"
+  cp -a "${srcdir}/src/offline/color-schemes/MacTahoeLiquidKdeDark.colors" "${pkgdir}/usr/share/color-schemes/"
 
-  # Assemble Aurorae window decorations (Light & Dark), apply Pure Fluid Glass SVGs, and brand all themes
+  # Assemble Aurorae window decoration (Dark only), apply Pure Fluid Glass SVGs, and brand all themes
   install -d "${pkgdir}/usr/share/aurorae/themes"
   PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
 import gzip
@@ -264,9 +259,9 @@ import theme_switch
 
 theme_switch.default_wallpaper = lambda: "MacGoldenGate"
 
-# 1. Apply Golden Gate Pure Fluid Glass surfaces to Plasma desktop themes + dock panel-background.svgz
+# 1. Apply Golden Gate Pure Fluid Glass surfaces to Plasma desktop theme + dock panel-background.svgz
 svg_op_re = re.compile(r"opacity:(0\.585|0\.(0[5-9]|[1-8][0-9]|9[0-5]));fill")
-for mode, panel_op in (("Light", "0.22"), ("Dark", "0.12")):
+for mode, panel_op in (("Dark", "0.12"),):
     tdir = Path("${pkgdir}/usr/share/plasma/desktoptheme") / f"MacTahoeLiquidKde-{mode}"
     glass_surfaces.apply_plasma_surface_defaults(tdir)
     pbg = tdir / "widgets" / "panel-background.svgz"
@@ -274,6 +269,11 @@ for mode, panel_op in (("Light", "0.22"), ("Dark", "0.12")):
         svg_txt = gzip.decompress(pbg.read_bytes()).decode("utf-8")
         svg_txt = svg_op_re.sub(f"opacity:{panel_op};fill", svg_txt)
         pbg.write_bytes(gzip.compress(svg_txt.encode("utf-8"), mtime=0))
+    dt_rc = tdir / "plasmarc"
+    if dt_rc.is_file():
+        rc_txt = dt_rc.read_text(encoding="utf-8")
+        rc_txt = re.sub(r"^defaultWallpaperTheme=.*$", "defaultWallpaperTheme=MacGoldenGate", rc_txt, flags=re.M)
+        dt_rc.write_text(rc_txt, encoding="utf-8")
     meta = tdir / "metadata.json"
     if meta.is_file():
         d = json.loads(meta.read_text(encoding="utf-8"))
@@ -287,18 +287,18 @@ for mode, panel_op in (("Light", "0.22"), ("Dark", "0.12")):
         kp["Website"] = "https://tamiz.pro"
         meta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-# 2. Brand Color Schemes
-for mode in ("Light", "Dark"):
+# 2. Brand Color Scheme
+for mode in ("Dark",):
     cf = Path("${pkgdir}/usr/share/color-schemes") / f"MacTahoeLiquidKde{mode}.colors"
     if cf.is_file():
         txt = cf.read_text(encoding="utf-8")
         txt = re.sub(r"^Name=.*$", f"Name=Layoff OS Fluid Glass {mode}", txt, flags=re.M)
         cf.write_text(txt, encoding="utf-8")
 
-# 3. Assemble & brand Aurorae v2 window decorations
+# 3. Assemble & brand Aurorae v2 window decoration
 src = Path("${srcdir}/src/offline/aurorae")
 dest = Path("${pkgdir}/usr/share/aurorae/themes")
-for mode in ("Light", "Dark"):
+for mode in ("Dark",):
     adir = dest / f"MacGoldenGateLiquidKde-{mode}"
     window_controls.assemble_aurorae(src, adir, mode, "MacGoldenGate")
     ameta = adir / "metadata.json"
@@ -311,9 +311,9 @@ for mode in ("Light", "Dark"):
         kp["Website"] = "https://tamiz.pro"
         ameta.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-# 4. Brand & harden Look-and-Feel packages
+# 4. Brand & harden Look-and-Feel package
 laf_root = Path("${pkgdir}/usr/share/plasma/look-and-feel")
-for laf_id, mode in (("org.kde.mac-tahoe-liquid-kde.light", "Light"), ("org.kde.mac-tahoe-liquid-kde.dark", "Dark")):
+for laf_id, mode in (("org.kde.mac-tahoe-liquid-kde.dark", "Dark"),):
     laf_dir = laf_root / laf_id
     meta = laf_dir / "metadata.json"
     if meta.is_file():
@@ -334,7 +334,7 @@ for laf_id, mode in (("org.kde.mac-tahoe-liquid-kde.light", "Light"), ("org.kde.
     if defaults_f.is_file():
         dt = defaults_f.read_text(encoding="utf-8")
         dt = dt.replace("library=org.kde.kwin.aurorae\n", "library=org.kde.kwin.aurorae.v2\n")
-        dt = dt.replace("MacTahoeLiquidKde-Light", "MacGoldenGateLiquidKde-Light").replace("MacTahoeLiquidKde-Dark", "MacGoldenGateLiquidKde-Dark")
+        dt = dt.replace("MacTahoeLiquidKde-Dark", "MacGoldenGateLiquidKde-Dark")
         defaults_f.write_text(dt, encoding="utf-8")
 
     layout_js = laf_dir / "contents" / "layouts" / "org.kde.plasma.desktop-layout.js"
@@ -352,17 +352,11 @@ for laf_id, mode in (("org.kde.mac-tahoe-liquid-kde.light", "Light"), ("org.kde.
         layout_js.write_text(jt, encoding="utf-8")
 PYEOF
 
-  # Install Kvantum themes (Light & Dark) + Finder profiles with pure Liquid Glass translucency
-  install -d "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kde" "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark" \
-    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinder" "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark"
-  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kde."{kvconfig,svg} \
-    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kde/"
+  # Install Kvantum theme (Dark only) + FinderDark profile with pure Liquid Glass translucency
+  install -d "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark" \
+    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark"
   cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark."{kvconfig,svg} \
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeDark/"
-  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kde.kvconfig" \
-    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinder/mac-tahoe-liquid-kdeFinder.kvconfig"
-  cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kde.svg" \
-    "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinder/mac-tahoe-liquid-kdeFinder.svg"
   cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark.kvconfig" \
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark/mac-tahoe-liquid-kdeFinderDark.kvconfig"
   cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark.svg" \
@@ -385,53 +379,67 @@ for kv in Path("${pkgdir}/usr/share/Kvantum").rglob("*.kvconfig"):
     txt = re.sub(r'^reduce_window_opacity=.*$', 'reduce_window_opacity=28', txt, flags=re.M)
     txt = re.sub(r'^reduce_menu_opacity=.*$', 'reduce_menu_opacity=22', txt, flags=re.M)
     txt = re.sub(r'^opaque=.*$', 'opaque=', txt, flags=re.M)
-    if "Dark" not in kv.name:
-        txt = re.sub(
-            r'(\[Tab\][^\[]*)',
-            lambda m: m.group(1).rstrip() + "\ntext.toggle.color=#1d1d1f\ntext.toggle.inactive.color=#555555\n\n",
-            txt,
-            count=1,
-        )
     kv.write_text(txt, encoding="utf-8")
 PYEOF
 
-  # Install GTK 2/3/4 themes (Light & Dark) with Golden Gate glassy window controls
+  # Install GTK 2/3/4 theme (Dark only) with Golden Gate glassy window controls
   install -d "${pkgdir}/usr/share/themes"
-  cp -a "${srcdir}/src/offline/gtk/MacTahoeLiquidKde-Light" "${pkgdir}/usr/share/themes/"
   cp -a "${srcdir}/src/offline/gtk/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/themes/"
   PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
-import os
 from pathlib import Path
 import theme_switch
 import window_controls
 
 theme_switch.default_wallpaper = lambda: "MacGoldenGate"
-for mode in ("Light", "Dark"):
-    tdir = Path("${pkgdir}/usr/share/themes") / f"MacTahoeLiquidKde-{mode}"
-    window_controls.apply_gtk_controls(tdir)
-    edge_css = "\n/* Golden Gate edge-to-edge sidebar */\n.navigation-sidebar, placessidebar, sidebar { border-radius: 0; border-right: 1px solid alpha(currentColor, 0.10); }\n"
-    for sub in ("gtk-3.0/gtk.css", "gtk-4.0/gtk.css"):
-        cf = tdir / sub
-        if cf.is_file():
-            cf.write_text(cf.read_text(encoding="utf-8") + edge_css, encoding="utf-8")
+tdir = Path("${pkgdir}/usr/share/themes/MacTahoeLiquidKde-Dark")
+window_controls.apply_gtk_controls(tdir)
+edge_css = "\n/* Golden Gate edge-to-edge sidebar */\n.navigation-sidebar, placessidebar, sidebar { border-radius: 0; border-right: 1px solid alpha(currentColor, 0.10); }\n"
+for sub in ("gtk-3.0/gtk.css", "gtk-4.0/gtk.css"):
+    cf = tdir / sub
+    if cf.is_file():
+        cf.write_text(cf.read_text(encoding="utf-8") + edge_css, encoding="utf-8")
 PYEOF
 
-  # Install cursors & icons
+  # Install cursors (Dark only) & icons (hide light base theme kept for dark inheritance)
   install -d "${pkgdir}/usr/share/icons"
   tar --zstd -xf "${srcdir}/src/offline/cursors/MacTahoeLiquidKde-Cursors.tar.zst" -C "${pkgdir}/usr/share/icons"
+  rm -rf "${pkgdir}/usr/share/icons/MacTahoeLiquidKde"
   tar --zstd -xf "${srcdir}/src/offline/icons/MacTahoeLiquidKde-Icons.tar.zst" -C "${pkgdir}/usr/share/icons"
+  python3 - <<PYEOF
+from pathlib import Path
+base_idx = Path("${pkgdir}/usr/share/icons/MacTahoeLiquidKde-Icons/index.theme")
+if base_idx.is_file():
+    t = base_idx.read_text(encoding="utf-8")
+    if "Hidden=" not in t:
+        t = t.replace("[Icon Theme]\n", "[Icon Theme]\nHidden=true\n", 1)
+        base_idx.write_text(t, encoding="utf-8")
+PYEOF
 
   # SF Pro / SF Mono from the upstream bundle are NOT installed: Apple's font
   # licence limits them to Apple platforms. Layoff OS maps those family names
   # to Inter / JetBrains Mono via /etc/fonts/conf.d/60-layoffos-font-aliases.conf.
 
-  # Install MacGoldenGate wallpaper with AI-generated Light & Dark wallpapers
+  # Install MacGoldenGate wallpaper (Dark only)
   install -d "${pkgdir}/usr/share/wallpapers"
   cp -a "${srcdir}/src/offline/wallpapers/MacGoldenGate" "${pkgdir}/usr/share/wallpapers/"
-  install -Dm644 "${srcdir}/wallpaper-light.jpg" \
+  install -Dm644 "${srcdir}/wallpaper-dark.jpg" \
     "${pkgdir}/usr/share/wallpapers/MacGoldenGate/contents/images/4480x3088.jpg"
   install -Dm644 "${srcdir}/wallpaper-dark.jpg" \
     "${pkgdir}/usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg"
+  python3 - <<PYEOF
+import json
+from pathlib import Path
+wm = Path("${pkgdir}/usr/share/wallpapers/MacGoldenGate/metadata.json")
+if wm.is_file():
+    d = json.loads(wm.read_text(encoding="utf-8"))
+    kp = d.setdefault("KPlugin", {})
+    for k in list(kp.keys()):
+        if k.startswith("Description"):
+            del kp[k]
+    kp["Name"] = "Golden Gate Dark"
+    kp["Description"] = "Golden Gate Dark wallpaper"
+    wm.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+PYEOF
 
   # Install scripted KWin effects & scripts
   install -d "${pkgdir}/usr/share/kwin/effects" "${pkgdir}/usr/share/kwin/scripts"
@@ -487,6 +495,9 @@ text = text.replace(dark_target, dark_target + "    mode = 'dark'  # Layoff OS: 
 sel_target = '    """Publish intent before waiting; discard superseded queued commands."""\n'
 assert sel_target in text, "Expected select_appearance docstring not found"
 text = text.replace(sel_target, sel_target + "    preference = 'dark'  # Layoff OS: dark only\n", 1)
+opp_target = '        opposite = ("MacTahoeLiquidKdeLight" if mode == "dark"\n                    else "MacTahoeLiquidKdeDark")\n        apply_color_scheme(opposite)'
+assert opp_target in text, "Expected opposite color scheme line not found"
+text = text.replace(opp_target, "        pass  # Layoff OS: dark only, no opposite light scheme", 1)
 p.write_text(text, encoding="utf-8")
 PYEOF
 
