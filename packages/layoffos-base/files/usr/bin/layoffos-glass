@@ -60,7 +60,7 @@ def _read_state() -> dict[str, object]:
     return {
         "opacity": cp_g.getint("MacTahoeLiquidKde", "GlassOpacity", fallback=65),
         "reduce_transparency": cp_g.getboolean("MacTahoeLiquidKde", "ReduceTransparency", fallback=False),
-        "corner_radius": cp_w.getint("Round-Corners", "Size", fallback=18),
+        "corner_radius": cp_w.getint("Round-Corners", "Size", fallback=22),
     }
 
 
@@ -209,7 +209,7 @@ def _launch_gui() -> int:
         _update_button_highlights(slider.value(), current_radius)
         win.refresh_glass()
 
-    for label, rad in (("Compact (14px)", 14), ("Golden Gate (18px)", 18), ("Tahoe (24px)", 24)):
+    for label, rad in (("Compact (14px)", 14), ("Golden Gate (22px)", 22), ("Tahoe (24px)", 24)):
         rb = QPushButton(label)
         rb.clicked.connect(lambda _c=False, r=rad: _set_radius(r))
         rrow.addWidget(rb)

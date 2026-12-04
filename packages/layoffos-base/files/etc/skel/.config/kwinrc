@@ -35,13 +35,13 @@ Saturation=1.14
 
 [Round-Corners]
 ActiveOutlineAlpha=110
-InactiveCornerRadius=18
+InactiveCornerRadius=22
 InactiveOutlineAlpha=55
-InactiveOutlineThickness=1
+InactiveOutlineThickness=0
 InactiveSecondOutlineThickness=0
-OutlineThickness=1
+OutlineThickness=0
 SecondOutlineThickness=0
-Size=18
+Size=22
 
 [ElectricBorders]
 Bottom=None

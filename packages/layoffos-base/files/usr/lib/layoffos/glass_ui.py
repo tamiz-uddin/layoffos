@@ -48,7 +48,7 @@ def read_theme_state() -> dict[str, object]:
             kw = configparser.ConfigParser(interpolation=None)
             kw.optionxform = str
             kw.read(kwinrc, encoding="utf-8")
-            corner_radius = kw.getint("Round-Corners", "Size", fallback=18)
+            corner_radius = kw.getint("Round-Corners", "Size", fallback=22)
         except (OSError, ValueError):
             pass
 
