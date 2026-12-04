@@ -27,7 +27,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir -p _site/images
-          cp site/index.html _site/
+          cp site/*.html _site/
           cp docs/images/desktop.jpg docs/images/boot-splash.jpg docs/images/banner.jpg _site/images/
           cp packages/layoffos-base/files/usr/share/pixmaps/layoffos.png _site/images/logo.png
 

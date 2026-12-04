@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installation &amp; Partitioning Guide — Layoff OS</title>
+<meta name="description" content="Complete step-by-step guide to installing Layoff OS: fast download, SHA-256 verification, flashing USB, BIOS/UEFI settings, Calamares partitioning, dual-boot, and post-install setup.">
+<meta name="theme-color" content="#08080b">
+<meta property="og:title" content="Install Layoff OS — Full Journey Guide">
+<meta property="og:description" content="Download, flash USB, partition disks (/boot/efi, /, /home, ZRAM), install with Calamares, and set up Layoff OS.">
+<meta property="og:image" content="images/desktop.jpg">
+<link rel="icon" type="image/png" href="images/logo.png">
+<style>
+  :root {
+    --bg: #08080b;
+    --bg-2: #0e0e13;
+    --surface: rgba(255, 255, 255, 0.045);
+    --surface-2: rgba(255, 255, 255, 0.07);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #ededf0;
+    --muted: #a3a3ad;
+    --faint: #6f6f7a;
+    --copper: #d8955f;
+    --copper-2: #f2c48d;
+    --copper-deep: #9a5a32;
+    --ok: #5fd38d;
+    --warn: #f5b96b;
+    --radius: 22px;
+    --radius-sm: 14px;
+    --max: 1160px;
+    --font: Inter, "SF Pro Display", -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 16.5px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(60rem 40rem at 85% -10%, rgba(216, 149, 95, 0.20), transparent 60%),
+      radial-gradient(50rem 40rem at -10% 20%, rgba(40, 56, 110, 0.35), transparent 60%),
+      radial-gradient(40rem 30rem at 50% 110%, rgba(216, 149, 95, 0.10), transparent 60%),
+      var(--bg);
+  }
+  a { color: var(--copper-2); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--copper-2); outline-offset: 3px; border-radius: 8px; }
+  code, pre { font-family: var(--mono); font-size: 0.86em; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+  /* Navigation */
+  .nav {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: saturate(160%) blur(18px);
+    -webkit-backdrop-filter: saturate(160%) blur(18px);
+    background: rgba(8, 8, 11, 0.62);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; letter-spacing: -0.01em; }
+  .brand:hover { text-decoration: none; }
+  .brand img { width: 28px; height: 28px; }
+  .nav-links { display: flex; gap: 22px; margin-left: auto; }
+  .nav-links a { color: var(--muted); font-size: 15px; }
+  .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--text); text-decoration: none; }
+  .nav-links a[aria-current="page"] { color: var(--copper-2); font-weight: 600; }
+  @media (max-width: 760px) { .nav-links { display: none; } .nav .btn { margin-left: auto; } }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 11px 20px; border-radius: 999px; font-weight: 600; font-size: 15.5px;
+    border: 1px solid transparent; cursor: pointer; white-space: nowrap;
+    transition: transform .15s ease, box-shadow .2s ease, background .2s ease;
+  }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn-primary {
+    color: #1a0f07;
+    background: linear-gradient(180deg, var(--copper-2), var(--copper));
+    box-shadow: 0 8px 30px rgba(216, 149, 95, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .btn-ghost { color: var(--text); background: var(--surface); border-color: var(--border-strong); }
+  .btn-ghost:hover { background: var(--surface-2); }
+  .btn-sm { padding: 8px 16px; font-size: 14px; }
+
+  /* Hero */
+  .hero { padding: 68px 0 36px; text-align: center; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted); font-size: 14px;
+  }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  h1 {
+    margin: 18px auto 14px; max-width: 18ch;
+    font-size: clamp(36px, 6vw, 64px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 720;
+  }
+  .grad {
+    background: linear-gradient(100deg, #fff 10%, var(--copper-2) 45%, var(--copper) 75%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lede { max-width: 680px; margin: 0 auto; color: var(--muted); font-size: 18.5px; }
+
+  /* Journey quick nav pills */
+  .journey-nav {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+    margin: 34px auto 0; max-width: 920px;
+  }
+  .journey-nav a {
+    padding: 8px 15px; border-radius: 999px; font-size: 14px; font-weight: 550;
+    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .journey-nav a:hover {
+    background: var(--surface-2); color: var(--text); border-color: var(--copper); text-decoration: none;
+  }
+
+  /* Layout & Cards */
+  section { padding: 76px 0 0; scroll-margin-top: 84px; }
+  .kicker { color: var(--copper); font-weight: 600; font-size: 13.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  h2 { font-size: clamp(28px, 3.8vw, 40px); line-height: 1.12; letter-spacing: -0.03em; margin: 8px 0 12px; font-weight: 700; }
+  .sub { color: var(--muted); max-width: 720px; margin: 0; font-size: 17px; }
+  .grid { display: grid; gap: 18px; margin-top: 28px; }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 960px) { .grid-3, .grid-4 { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 680px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 24px; position: relative; overflow: hidden;
+  }
+  .card::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,0.06), transparent 36%);
+  }
+  .card h3 { margin: 12px 0 8px; font-size: 19px; letter-spacing: -0.01em; }
+  .card p, .card li { color: var(--muted); font-size: 15.2px; }
+  .card ul, .card ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+  .step-num {
+    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; font-size: 15px; color: #1a0f07;
+    background: linear-gradient(180deg, var(--copper-2), var(--copper));
+  }
+  pre {
+    margin: 14px 0 0; padding: 13px 15px; border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.48); border: 1px solid var(--border);
+    color: #e7d3bf; overflow-x: auto; line-height: 1.55; white-space: pre; font-size: 13px;
+  }
+  p code, li code, td code {
+    background: rgba(255,255,255,0.07); border: 1px solid var(--border);
+    padding: 1px 6px; border-radius: 6px; color: var(--text);
+  }
+
+  /* Callout banner */
+  .callout {
+    margin-top: 22px; padding: 18px 22px; border-radius: var(--radius-sm);
+    background: rgba(216, 149, 95, 0.09); border: 1px solid rgba(242, 196, 141, 0.25);
+    color: var(--text); font-size: 15.2px;
+  }
+  .callout b { color: var(--copper-2); }
+  .callout-warn {
+    background: rgba(245, 185, 107, 0.08); border-color: rgba(245, 185, 107, 0.28);
+  }
+
+  /* Partition table */
+  .table-wrap {
+    margin-top: 24px; overflow-x: auto; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  table { width: 100%; border-collapse: collapse; min-width: 680px; }
+  th, td { padding: 14px 18px; text-align: left; border-bottom: 1px solid var(--border); font-size: 15px; }
+  th { color: var(--copper-2); font-weight: 600; background: rgba(255,255,255,0.03); font-size: 13.5px; text-transform: uppercase; letter-spacing: 0.05em; }
+  tr:last-child td { border-bottom: none; }
+  td { color: var(--muted); }
+  td strong { color: var(--text); }
+
+  /* Calamares timeline */
+  .timeline { margin-top: 28px; display: grid; gap: 14px; }
+  .screen-row {
+    display: grid; grid-template-columns: 180px 1fr; gap: 18px; align-items: start;
+    padding: 20px 24px; border-radius: var(--radius-sm);
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .screen-tag {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-weight: 650; color: var(--text); font-size: 15.5px;
+  }
+  .screen-tag span {
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
+    background: rgba(216, 149, 95, 0.2); border: 1px solid rgba(242, 196, 141, 0.3);
+    color: var(--copper-2); font-size: 13px;
+  }
+  .screen-row p { margin: 0; color: var(--muted); font-size: 15.2px; }
+  @media (max-width: 720px) { .screen-row { grid-template-columns: 1fr; gap: 8px; } }
+
+  /* FAQ */
+  details {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 18px 22px;
+  }
+  details + details { margin-top: 12px; }
+  summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--copper); font-size: 22px; line-height: 1; }
+  details[open] summary::after { content: "\2212"; }
+  details p { color: var(--muted); margin: 12px 0 0; }
+
+  footer { margin-top: 100px; padding: 40px 0 56px; border-top: 1px solid var(--border); color: var(--faint); font-size: 14.5px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between; }
+  footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Layoff OS home">
+      <img src="images/logo.png" alt="" width="28" height="28">
+      Layoff OS
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="index.html#features">Features</a>
+      <a href="install.html" aria-current="page">Install</a>
+      <a href="index.html#updates">Updates</a>
+      <a href="index.html#faq">FAQ</a>
+      <a href="https://github.com/tamiz-uddin/layoffos">GitHub</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" href="index.html#download">Download</a>
+  </div>
+</header>
+
+<main>
+  <!-- Hero -->
+  <div class="hero">
+    <div class="wrap">
+      <span class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-build-label>Golden Gate Edition · Full Installation Guide</span></span>
+      <h1>From ISO download<br>to <span class="grad">your first boot.</span></h1>
+      <p class="lede">Everything you need to install Layoff OS on a bare disk, alongside Windows, or inside a virtual machine — with exact partition layouts, firmware flags, and first-boot tips.</p>
+      <nav class="journey-nav" aria-label="Installation phases">
+        <a href="#requirements">Requirements</a>
+        <a href="#download-verify">1. Download &amp; Verify</a>
+        <a href="#flash-usb">2. Flash USB &amp; BIOS</a>
+        <a href="#live-session">3. Boot Live USB</a>
+        <a href="#calamares">4. Calamares Screens</a>
+        <a href="#partitioning">5. Partitioning Guide</a>
+        <a href="#post-install">6. First Boot &amp; Setup</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Requirements -->
+  <section id="requirements">
+    <div class="wrap">
+      <div class="kicker">Before you start</div>
+      <h2>System requirements.</h2>
+      <p class="sub">Layoff OS runs smoothly on modern 64-bit laptops and desktops using either UEFI or Legacy BIOS.</p>
+      <div class="grid grid-4">
+        <article class="card">
+          <div class="step-num">CPU</div>
+          <h3>64-bit x86_64</h3>
+          <p>Any 64-bit Intel or AMD processor (dual-core 2 GHz+ recommended for Plasma 6 Liquid Glass).</p>
+        </article>
+        <article class="card">
+          <div class="step-num">RAM</div>
+          <h3>4 GB minimum</h3>
+          <p>4 GB works comfortably with built-in ZRAM swap; 8 GB+ recommended for dev tools and browsers.</p>
+        </article>
+        <article class="card">
+          <div class="step-num">SSD</div>
+          <h3>25–30 GB+ disk</h3>
+          <p>Tested with 30 GB+ virtual and physical drives. SSD or NVMe recommended for fastest boot.</p>
+        </article>
+        <article class="card">
+          <div class="step-num">USB</div>
+          <h3>4 GB+ flash drive</h3>
+          <p>Everything on the target USB drive is overwritten when flashing. Back up important USB files first.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 1: Download & Verify -->
+  <section id="download-verify">
+    <div class="wrap">
+      <div class="kicker">Phase 1</div>
+      <h2>Download fast &amp; verify the ISO.</h2>
+      <p class="sub">Choose Internet Archive, SourceForge, or use multi-connection CLI tools for full bandwidth.</p>
+      <div class="grid grid-2">
+        <article class="card">
+          <div class="step-num">1A</div>
+          <h3>Mirror download (or 16-thread <code>aria2c</code>)</h3>
+          <p>Browser downloads usually open 1–2 connections. For maximum speed, pull simultaneously from both mirrors with <code>aria2c</code> (or grab the <code>.torrent</code> from Internet Archive):</p>
+          <pre data-aria2-cmd>aria2c -x 16 -s 16 -k 1M -c \
+  "https://archive.org/download/layoffos-build-4/layoffos-2026.12.04-x86_64.iso" \
+  "https://sourceforge.net/projects/layoffos/files/build-4/layoffos-2026.12.04-x86_64.iso/download"</pre>
+          <p style="margin-top:12px">Or fetch from GitHub CDN parts directly with <code>gh</code>:</p>
+          <pre>gh release download -R tamiz-uddin/layoffos
+cat layoffos-*.iso.part* &gt; layoffos.iso</pre>
+        </article>
+        <article class="card">
+          <div class="step-num">1B</div>
+          <h3>Verify SHA-256 checksum</h3>
+          <p>Download the matching <code>.sha256</code> file into the same folder as your ISO and verify before flashing:</p>
+          <pre>sha256sum -c layoffos-*.iso.sha256</pre>
+          <p style="margin-top:12px">Make sure it prints <code>OK</code>. On Windows PowerShell, compare hashes with:</p>
+          <pre>Get-FileHash .\layoffos-*.iso -Algorithm SHA256</pre>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 2: Flash USB & Firmware -->
+  <section id="flash-usb">
+    <div class="wrap">
+      <div class="kicker">Phase 2</div>
+      <h2>Create a bootable USB &amp; prep firmware.</h2>
+      <p class="sub">Write the verified ISO cleanly and check two BIOS/UEFI settings so the installer sees your disk.</p>
+      <div class="grid grid-2">
+        <article class="card">
+          <div class="step-num">2A</div>
+          <h3>Flash on Linux (<code>dd</code>)</h3>
+          <p>Find your USB device name with <code>lsblk</code> (e.g. <code>/dev/sdb</code> or <code>/dev/sdc</code> — never pick a partition like <code>/dev/sdb1</code>):</p>
+          <pre>lsblk -d -o NAME,SIZE,MODEL
+sudo dd bs=4M if=layoffos-*.iso of=/dev/sdX status=progress oflag=sync
+sync</pre>
+        </article>
+        <article class="card">
+          <div class="step-num">2B</div>
+          <h3>Flash with Ventoy, Etcher, or Rufus</h3>
+          <ul>
+            <li><strong>Ventoy (recommended):</strong> Install Ventoy once on a USB drive, then copy <code>layoffos-*.iso</code> onto it like a normal file.</li>
+            <li><strong>balenaEtcher (Windows/macOS/Linux):</strong> Select ISO → Select USB → Flash.</li>
+            <li><strong>Rufus (Windows):</strong> Select <strong>DD Image mode</strong> if prompted; use GPT for UEFI or MBR for Legacy BIOS.</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="callout callout-warn">
+        <strong>Required BIOS/UEFI checks before booting:</strong>
+        <ul style="margin:8px 0 0; padding-left:20px; display:grid; gap:6px">
+          <li><strong>Disable Secure Boot:</strong> Arch Linux &amp; Layoff OS kernels are not Microsoft-signed, so Secure Boot must be turned <code>Disabled</code>.</li>
+          <li><strong>Storage Controller = AHCI:</strong> If set to Intel RST / RAID on Windows laptops, Calamares may not detect your NVMe SSD. Switch to <strong>AHCI</strong> (or enable Safe Boot before switching if keeping Windows).</li>
+          <li><strong>Dual-booting Windows?</strong> Turn off Windows Fast Startup and shrink your Windows partition inside <em>Windows Disk Management</em> first so unallocated free space is ready.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 3: Live Session -->
+  <section id="live-session">
+    <div class="wrap">
+      <div class="kicker">Phase 3</div>
+      <h2>Boot the Live USB environment.</h2>
+      <p class="sub">Try everything in a real Wayland Plasma 6 desktop before touching a single sector on your disk.</p>
+      <div class="grid grid-3">
+        <article class="card">
+          <div class="step-num">1</div>
+          <h3>Open Boot Menu</h3>
+          <p>Power on and tap your motherboard Boot Menu key (<code>F12</code> Dell/Lenovo, <code>F11</code> MSI/ASRock, <code>F8</code> ASUS, <code>F9</code>/<code>Esc</code> HP). Pick your USB drive (prefer the <strong>UEFI</strong> entry if available).</p>
+        </article>
+        <article class="card">
+          <div class="step-num">2</div>
+          <h3>Start Layoff OS Live</h3>
+          <p>Select <strong>Layoff OS Live/Installer</strong>. You will see the animated Golden Gate Plymouth boot splash and auto-login straight into the Plasma 6 Wayland desktop as <code>liveuser</code> (password: <code>layoff</code> if the screen locks).</p>
+        </article>
+        <article class="card">
+          <div class="step-num">3</div>
+          <h3>Quick hardware check</h3>
+          <p>Test Wi-Fi, audio, display brightness, and touchpad. Note: Calamares unpacks directly from the USB image (<strong>offline install</strong>), so internet is optional until after reboot.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 4: Calamares Flow -->
+  <section id="calamares">
+    <div class="wrap">
+      <div class="kicker">Phase 4</div>
+      <h2>Walk through Calamares installer.</h2>
+      <p class="sub">Click <strong>Install Layoff OS</strong> in the Dock or Desktop. Below is every screen in exact order.</p>
+      <div class="timeline">
+        <div class="screen-row">
+          <div class="screen-tag"><span>1</span> Welcome</div>
+          <p>Select your preferred installer language (defaults to English) and verify system checks are green, then click <strong>Next</strong>.</p>
+        </div>
+        <div class="screen-row">
+          <div class="screen-tag"><span>2</span> Location</div>
+          <p>Pick your region and timezone on the map (e.g. <code>Asia/Dhaka</code>). This configures hardware clock sync via <code>systemd-timesyncd</code> and system locale.</p>
+        </div>
+        <div class="screen-row">
+          <div class="screen-tag"><span>3</span> Keyboard</div>
+          <p>Choose your physical keyboard layout (usually <code>English (US)</code>) and verify keys like <code>@</code>, <code>#</code>, and <code>|</code> in the test box.</p>
+        </div>
+        <div class="screen-row">
+          <div class="screen-tag"><span>4</span> Partitions</div>
+          <p>Choose <strong>Erase disk</strong>, <strong>Install alongside</strong>, or <strong>Manual partitioning</strong>. See the full <a href="#partitioning">Partitioning Guide below</a> for exact sizes, filesystems, and flags.</p>
+        </div>
+        <div class="screen-row">
+          <div class="screen-tag"><span>5</span> Users</div>
+          <p>Enter your full name, Linux username (lowercase, no spaces), hostname (e.g. <code>layoff-laptop</code>), and login password. Optionally enable automatic login or reuse the password for root.</p>
+        </div>
+        <div class="screen-row">
+          <div class="screen-tag"><span>6</span> Summary</div>
+          <p>Double-check the exact target disk name (<code>/dev/nvme0n1</code> vs <code>/dev/sda</code>) and partition changes. Nothing is written until you click <strong>Install</strong>.</p>
+        </div>
+        <div class="screen-row">
+          <div class="screen-tag"><span>7</span> Installing &amp; Done</div>
+          <p>Calamares formats partitions, unpacks the Golden Gate system, removes the live-only user, configures your locale &amp; services, rebuilds <code>mkinitcpio</code> + Plymouth boot splash, and installs <strong>GRUB</strong>. When complete, click <strong>Done</strong> and remove the USB drive when asked.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 5: Partitioning Deep Dive -->
+  <section id="partitioning">
+    <div class="wrap">
+      <div class="kicker">Phase 5 · Crucial Step</div>
+      <h2>Partitioning explained (all 3 ways).</h2>
+      <p class="sub">Pick the option matching your setup. Layoff OS ships with automatic <strong>ZRAM compressed RAM swap</strong>, so a separate swap partition is optional unless you need disk hibernation.</p>
+
+      <div class="grid grid-3">
+        <article class="card">
+          <div class="step-num">A</div>
+          <h3>Erase Disk (Clean Install)</h3>
+          <p><strong>Best for:</strong> dedicated PC, spare SSD, or VM.</p>
+          <ul>
+            <li>Wipes the selected drive and sets up GPT partitions automatically.</li>
+            <li>Creates EFI (<code>/boot/efi</code> on UEFI) + Root (<code>/</code>).</li>
+            <li>Default filesystem is <code>ext4</code>; you can also choose <code>btrfs</code>, <code>xfs</code>, or <code>f2fs</code> from the dropdown.</li>
+            <li>No manual steps needed — pick <em>No swap</em> or <em>Swap (no Hibernate)</em> if desired; ZRAM still works automatically.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="step-num">B</div>
+          <h3>Install Alongside (Dual-Boot)</h3>
+          <p><strong>Best for:</strong> keeping Windows or another Linux distro.</p>
+          <ul>
+            <li>Uses unallocated space (or lets you drag a slider to shrink a partition cleanly).</li>
+            <li>Keeps your existing OS data intact.</li>
+            <li>Installs GRUB with <code>os-prober</code> so you can pick Layoff OS or Windows at every boot.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="step-num">C</div>
+          <h3>Manual Partitioning</h3>
+          <p><strong>Best for:</strong> custom <code>/home</code> separation or dual-boot control.</p>
+          <ul>
+            <li>Choose <strong>Manual partitioning</strong> at the top of the Partitions screen.</li>
+            <li>If the drive is brand new, click <strong>New Partition Table → GPT</strong> (UEFI) or <strong>MBR/msdos</strong> (Legacy BIOS).</li>
+            <li>Create or assign the exact mount points and flags in the table below.</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="table-wrap" role="region" aria-label="Manual partitioning layout table">
+        <table>
+          <thead>
+            <tr>
+              <th>Partition</th>
+              <th>Recommended Size</th>
+              <th>Filesystem</th>
+              <th>Mount Point</th>
+              <th>Flags / Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>EFI System (UEFI)</strong></td>
+              <td><code>512 MiB</code> (up to <code>1 GiB</code>)</td>
+              <td><code>FAT32</code></td>
+              <td><code>/boot/efi</code></td>
+              <td>Set <code>boot</code> flag (and <code>esp</code>). <strong>Dual-boot tip:</strong> select the existing Windows EFI partition, set mount point to <code>/boot/efi</code>, and choose <strong>Keep</strong> (do NOT format!).</td>
+            </tr>
+            <tr>
+              <td><strong>BIOS Boot (BIOS + GPT only)</strong></td>
+              <td><code>8 MiB</code></td>
+              <td><code>unformatted</code></td>
+              <td><em>(none)</em></td>
+              <td>Only needed if booting Legacy BIOS mode on a GPT disk. Set <code>bios-grub</code> flag. Skip on UEFI or MBR disks.</td>
+            </tr>
+            <tr>
+              <td><strong>Root System</strong></td>
+              <td><code>30 GiB+</code> (<code>50+ GiB</code> ideal)</td>
+              <td><code>ext4</code> (or <code>btrfs</code>, <code>xfs</code>, <code>f2fs</code>)</td>
+              <td><code>/</code></td>
+              <td>Holds Layoff OS system, KDE Plasma, apps, and user home unless you split <code>/home</code> below.</td>
+            </tr>
+            <tr>
+              <td><strong>Home (Optional)</strong></td>
+              <td>Remaining disk space</td>
+              <td><code>ext4</code> or <code>btrfs</code></td>
+              <td><code>/home</code></td>
+              <td>Optional. Keeps personal files &amp; configs separate from the root OS partition.</td>
+            </tr>
+            <tr>
+              <td><strong>Swap (Optional)</strong></td>
+              <td><code>0</code> (or <code>= RAM</code> for hibernate)</td>
+              <td><code>linuxswap</code></td>
+              <td><em>(none)</em></td>
+              <td>Normally leave out — Layoff OS enables <strong>ZRAM</strong> swap in RAM automatically (configured in <code>zram-generator.conf</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 6: Post-Install -->
+  <section id="post-install">
+    <div class="wrap">
+      <div class="kicker">Phase 6</div>
+      <h2>First boot &amp; essential post-install steps.</h2>
+      <p class="sub">After rebooting into your new drive, you will see the Golden Gate boot splash, SDDM login screen, and your finished Liquid Glass desktop.</p>
+      <div class="grid grid-2">
+        <article class="card">
+          <div class="step-num">1</div>
+          <h3>Run Software Update once</h3>
+          <p>Connect to Wi-Fi or Ethernet, then open <strong>Software Update</strong> from the Dock or LivePill (or run <code>sudo pacman -Syu</code> in Konsole). Every commit to Layoff OS ships through the signed <code>[layoffos]</code> repo — no reinstall needed.</p>
+        </article>
+        <article class="card">
+          <div class="step-num">2</div>
+          <h3>Explore built-in Layoff OS apps</h3>
+          <ul>
+            <li><strong>Ask Layoff OS</strong> (<code>layoffos-ask</code>): Quick launcher, math, and commands like <code>frosted glass</code>, <code>ghost</code>, <code>fix dock</code>, or <code>my ip</code>.</li>
+            <li><strong>Developer Setup</strong> (<code>layoffos-dev-setup</code>): One-click install for Docker, Neovim, VS Code, Rust, Node.js, Go, <code>uv</code>, and Tailscale.</li>
+            <li><strong>Glass &amp; Modes</strong> (<code>layoffos-glass</code>, <code>layoffos-modes</code>): Tune Liquid Glass blur/radius or switch Focus / Ghost mode from LivePill.</li>
+          </ul>
+        </article>
+      </div>
+
+      <h3 style="margin-top:42px; font-size:22px; letter-spacing:-0.01em">Common quick fixes</h3>
+      <div style="margin-top:16px">
+        <details>
+          <summary>GRUB did not show Windows in dual-boot on first startup</summary>
+          <p>Boot into Layoff OS, connect your disk/EFI cleanly, ensure <code>GRUB_DISABLE_OS_PROBER=false</code> in <code>/etc/default/grub</code> if needed, and regenerate GRUB: <code>sudo os-prober &amp;&amp; sudo grub-mkconfig -o /boot/grub/grub.cfg</code>.</p>
+        </details>
+        <details>
+          <summary>Windows clock is off by a few hours after switching OSes</summary>
+          <p>Linux uses UTC hardware time by default while Windows uses local time. Run <code>timedatectl set-local-rtc 1 --adjust-system-clock</code> inside Layoff OS (or configure Windows to use UTC via <code>RealTimeIsUniversal</code>).</p>
+        </details>
+        <details>
+          <summary>Top bar or bottom Dock ever looks misaligned</summary>
+          <p>Run <code>layoffos-restore-panels --force</code> (or type <code>fix dock</code> inside <strong>Ask Layoff OS</strong>) and both Fluid Glass panels rebuild cleanly.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <strong style="color:var(--text)">Layoff OS</strong> · Written by <a href="https://tamiz.pro">Tamiz Uddin</a><br>
+      Built on Arch Linux and KDE Plasma; not affiliated with either.
+    </div>
+    <nav aria-label="Footer">
+      <a href="index.html#download">Download</a>
+      <a href="install.html">Install Guide</a>
+      <a href="https://github.com/tamiz-uddin/layoffos">GitHub</a>
+      <a href="https://sourceforge.net/projects/layoffos/">SourceForge</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var REPO = "tamiz-uddin/layoffos";
+  fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=20", { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    .then(function (releases) {
+      var rel = releases.find(function (r) {
+        return !r.draft && !r.prerelease && /^build-\d+$/.test(r.tag_name) &&
+          r.assets.some(function (a) { return /\.iso\.sha256$/.test(a.name); });
+      });
+      if (!rel) return;
+      var sha = rel.assets.find(function (a) { return /\.iso\.sha256$/.test(a.name); });
+      var iso = sha.name.replace(/\.sha256$/, "");
+      var num = rel.tag_name.replace("build-", "");
+      var sfIso = "https://sourceforge.net/projects/layoffos/files/" + rel.tag_name + "/" + iso + "/download";
+      var archiveMatch = (rel.body || "").match(/https:\/\/archive\.org\/download\/[^\s)]+\.iso/);
+      var archiveUrl = archiveMatch ? archiveMatch[0] : "";
+      document.querySelectorAll("[data-build-label]").forEach(function (el) {
+        el.textContent = "Golden Gate Edition · Build " + num + " Guide";
+      });
+      if (archiveUrl) {
+        document.querySelectorAll("[data-aria2-cmd]").forEach(function (el) {
+          el.textContent =
+            "aria2c -x 16 -s 16 -k 1M -c \\\n  \"" + archiveUrl + "\" \\\n  \"" + sfIso + "\"";
+        });
+      }
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>
