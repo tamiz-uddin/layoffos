@@ -180,6 +180,6 @@ Applets=30,31,32,33,34
 alignment=1
 floating=true
 height=68
-hiding=2
+hiding=0
 lengthMode=fit
 location=4

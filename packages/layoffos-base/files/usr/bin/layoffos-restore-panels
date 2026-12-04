@@ -132,7 +132,7 @@ if [ "${HAS_BOTTOM:-0}" = "0" ]; then
         dock.lengthMode = "fit";
         dock.floating = true;
         dock.opacity = "translucent";
-        dock.hiding = "dodgewindows";
+        dock.hiding = "none";  // always visible, as on macOS: maximized windows stop above it
         dock.height = 68;
 
         function addIfKnown(p, id) {
@@ -192,13 +192,14 @@ PANEL_IDS="$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluat
             ps[i].floating = false;
             ps[i].opacity = "translucent";
             ps[i].height = 30;
+            ps[i].hiding = "none";
             out.push("top:" + ps[i].id);
         } else if (ps[i].location === "bottom") {
             ps[i].alignment = "center";
             ps[i].lengthMode = "fit";
             ps[i].floating = true;
             ps[i].opacity = "translucent";
-            ps[i].hiding = "dodgewindows";
+            ps[i].hiding = "none";
             ps[i].height = 68;
             out.push("bottom:" + ps[i].id);
         }
@@ -214,12 +215,12 @@ for entry in $PANEL_IDS; do
         kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key floating 0 || true
         kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key floatingApplets 1 || true
         kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelOpacity 2 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelVisibility 2 || true
+        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelVisibility 0 || true
     elif [ "$loc" = "bottom" ]; then
         kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key floating 1 || true
         kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelLengthMode 1 || true
         kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelOpacity 2 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelVisibility 2 || true
+        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelVisibility 0 || true
     fi
 done
 
