@@ -71,9 +71,24 @@ jobs:
           restore-keys: |
             aur-repo-
 
+      # pacman's package cache: the toolchain and every package mkarchiso puts
+      # in the ISO. Restored from the newest earlier run, so a build downloads
+      # only what changed since then. pacman still checks each cached package
+      # against the signed sync databases before installing it.
+      - name: Cache pacman packages
+        uses: actions/cache@v4
+        with:
+          path: pacman-cache
+          key: pacman-pkg-${{ github.run_id }}
+          restore-keys: |
+            pacman-pkg-
+
       - name: Start privileged Arch build container
         run: |
-          docker run -d --privileged --name layoffos-build -v "$PWD:/work" archlinux:latest tail -f /dev/null
+          mkdir -p pacman-cache
+          docker run -d --privileged --name layoffos-build -v "$PWD:/work" \
+            -v "$PWD/pacman-cache:/var/cache/pacman/pkg" archlinux:latest tail -f /dev/null
+          echo "pacman cache: $(find pacman-cache -name '*.pkg.tar.*' ! -name '*.sig' | wc -l) packages, $(du -sh pacman-cache | cut -f1)"
 
       - name: Build local AUR packages
         run: |
@@ -88,6 +103,13 @@ jobs:
           bash scripts/build-iso.sh
           sudo rm -rf work
           ls -lh out/*.iso
+
+      - name: Trim pacman cache to the newest version of each package
+        run: |
+          # Older versions would only grow the cache (GitHub keeps 10 GB per repository).
+          docker exec layoffos-build bash -c 'pacman -S --needed --noconfirm pacman-contrib >/dev/null && paccache -r -k1 -c /var/cache/pacman/pkg'
+          sudo chown -R "$(id -u):$(id -g)" pacman-cache
+          echo "pacman cache: $(du -sh pacman-cache | cut -f1)"
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4

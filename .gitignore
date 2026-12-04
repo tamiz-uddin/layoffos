@@ -27,3 +27,4 @@ aur/whitesur-*/
 # Python bytecode
 __pycache__/
 *.py[cod]
+pacman-cache/
