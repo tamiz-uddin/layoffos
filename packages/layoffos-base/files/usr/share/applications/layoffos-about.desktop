@@ -2,7 +2,7 @@
 Type=Application
 Name=About Layoff OS
 GenericName=System Information
-Comment=View Layoff OS system info, switch Golden Gate Light/Dark, and launch installer
+Comment=View Layoff OS system info, adjust Liquid Glass, and launch installer
 Exec=/usr/bin/layoffos-about
 Icon=/usr/share/pixmaps/layoffos.png
 Terminal=false

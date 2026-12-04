@@ -49,8 +49,7 @@ def _run_command(text: str) -> tuple[str, bool]:
         subprocess.Popen(["mac-tahoe-theme-switch", "dark"])
         return ("Switched to Golden Gate Dark", True)
     if any(w in q for w in ("light mode", "switch to light", "light theme")):
-        subprocess.Popen(["mac-tahoe-theme-switch", "light"])
-        return ("Switched to Golden Gate Light", True)
+        return ("Layoff OS has only Golden Gate Dark", False)
     if "clear glass" in q:
         subprocess.Popen(["/usr/bin/layoffos-glass", "--preset", "clear"])
         return ("Liquid Glass set to Clear (25%)", True)

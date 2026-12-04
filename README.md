@@ -140,7 +140,7 @@ GitHub Releases cannot hold the ISO as one file, so "Build Layoff OS ISO" also u
 bash scripts/setup-sourceforge-key.sh <sourceforge-username>
 ```
 
-It creates an SSH key used only by CI, stores it as the `SF_SSH_KEY` secret (not printed, then deleted locally), sets the `SF_USER` variable and writes the public key to `out/sourceforge-ci-key.pub`: add that line under SourceForge > Account Settings > SSH Settings. The workflow pins SourceForge's SSH host keys (checked against SourceForge's published fingerprints).
+It creates an SSH key used only by CI, stores it as the `SF_SSH_KEY` secret (not printed, then deleted locally), sets the `SF_USER` variable and writes the public key to `~/.cache/layoffos/sourceforge-ci-key.pub`: add that line under SourceForge > Account Settings > SSH Settings. The workflow pins SourceForge's SSH host keys (checked against SourceForge's published fingerprints).
 
 ---
 

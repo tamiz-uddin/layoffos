@@ -1,6 +1,10 @@
 [KDE]
 AnimationDurationFactor=0.85
 LookAndFeelPackage=org.kde.breezedark.desktop
+# Dark only: no automatic day/night switch, and the "light" slot is dark too.
+AutomaticLookAndFeel=false
+DefaultLightLookAndFeel=org.kde.breezedark.desktop
+DefaultDarkLookAndFeel=org.kde.breezedark.desktop
 SingleClick=false
 widgetStyle=MacTahoe
 

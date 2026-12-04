@@ -1,7 +1,7 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=8
+pkgrel=9
 pkgdesc="Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
@@ -220,6 +220,17 @@ if ag.is_file():
             'onTriggered: NativeLauncher.SettingsRoute.runCommand ? NativeLauncher.SettingsRoute.runCommand("/usr/bin/layoffos-glass") : NativeLauncher.SettingsRoute.open("acrylic_glass")',
         )
         ag.write_text(t, encoding="utf-8")
+PYEOF
+
+  # Layoff OS is dark only: the Control Center appearance tile keeps Dark Mode
+  # instead of cycling Dark -> Automatic -> Light.
+  python3 - <<PYEOF
+from pathlib import Path
+f = Path("${pkgdir}/usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/ControlView.qml")
+t = f.read_text(encoding="utf-8")
+old = 'onClicked: commands.run(mode === "light" ? "dark" : mode === "dark" ? "auto" : "light")'
+assert old in t, "Expected appearance tile onClicked not found"
+f.write_text(t.replace(old, 'onClicked: commands.run("dark")', 1), encoding="utf-8")
 PYEOF
 
   chmod -R a+rX "${pkgdir}/usr/share/plasma/plasmoids"
@@ -465,11 +476,27 @@ guard_repl = (
     "    return config_ok"
 )
 assert guard_target in text, "Expected _restore_own_compiled_effects anchor not found"
-p.write_text(text.replace(guard_target, guard_repl, 1), encoding="utf-8")
+text = text.replace(guard_target, guard_repl, 1)
+
+# Layoff OS is dark only: every transition (user, automatic schedule,
+# following System Settings) goes through _apply_unlocked, and the saved
+# preference is dark, so nothing switches to light.
+dark_target = "running both races plasmashell's QML teardown.\"\"\"\n"
+assert dark_target in text, "Expected _apply_unlocked docstring end not found"
+text = text.replace(dark_target, dark_target + "    mode = 'dark'  # Layoff OS: dark only\n", 1)
+sel_target = '    """Publish intent before waiting; discard superseded queued commands."""\n'
+assert sel_target in text, "Expected select_appearance docstring not found"
+text = text.replace(sel_target, sel_target + "    preference = 'dark'  # Layoff OS: dark only\n", 1)
+p.write_text(text, encoding="utf-8")
 PYEOF
 
   cat > "${pkgdir}/usr/bin/mac-tahoe-theme-switch" <<'SH'
 #!/bin/sh
+# Layoff OS is dark only: light and automatic appearance mean dark.
+if [ "$1" = light ] || [ "$1" = auto ]; then
+  shift
+  set -- dark "$@"
+fi
 exec python3 /usr/lib/macos-golden-gate-kde/scripts/theme_switch.py "$@"
 SH
   chmod 755 "${pkgdir}/usr/bin/mac-tahoe-theme-switch"

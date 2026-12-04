@@ -8,7 +8,7 @@
 # the SF_SSH_KEY GitHub Actions secret (piped straight from the file into gh,
 # never printed), sets the SF_USER Actions variable, then deletes the private
 # key from this machine. The public half is written to
-# out/sourceforge-ci-key.pub: add it as an extra line under
+# ~/.cache/layoffos/sourceforge-ci-key.pub: add it as an extra line under
 # SourceForge > Account Settings > SSH Settings, keeping your existing keys.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,13 +23,17 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 ssh-keygen -q -t ed25519 -N '' -C "layoffos-ci@github-actions" -f "$tmp/key"
 
+# Keep the public half first: without it the secret is of no use.
+pubdir="${XDG_CACHE_HOME:-$HOME/.cache}/layoffos"
+mkdir -p "$pubdir"
+cp "$tmp/key.pub" "$pubdir/sourceforge-ci-key.pub"
+
 echo "Setting SF_SSH_KEY secret and SF_USER variable on $repo..."
 gh secret set SF_SSH_KEY --repo "$repo" < "$tmp/key"
 gh variable set SF_USER --repo "$repo" --body "$user"
 
-mkdir -p out
-cp "$tmp/key.pub" out/sourceforge-ci-key.pub
 echo
 echo "Done. The private key is only in the GitHub secret now."
-echo "Add this public key on SourceForge (SSH Settings, one key per line):"
-cat out/sourceforge-ci-key.pub
+echo "Add this public key on SourceForge (SSH Settings, one key per line),"
+echo "also saved in $pubdir/sourceforge-ci-key.pub:"
+cat "$pubdir/sourceforge-ci-key.pub"

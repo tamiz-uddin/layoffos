@@ -89,14 +89,9 @@ class AboutWindow(GlassWindow):
 
         theme_row = QHBoxLayout()
         theme_row.setSpacing(8)
-        self.btn_light = QPushButton("Light")
-        self.btn_dark = QPushButton("Dark")
+        # Layoff OS is dark only: no Light/Dark switch here.
         self.btn_glass = QPushButton("Liquid Glass…")
-        self.btn_light.clicked.connect(lambda: self._switch_theme("light"))
-        self.btn_dark.clicked.connect(lambda: self._switch_theme("dark"))
         self.btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-glass"]))
-        theme_row.addWidget(self.btn_light)
-        theme_row.addWidget(self.btn_dark)
         theme_row.addWidget(self.btn_glass)
         root.addLayout(theme_row)
 
@@ -111,21 +106,6 @@ class AboutWindow(GlassWindow):
         btn_update.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-updater"]))
         actions.addWidget(btn_update)
         root.addLayout(actions)
-
-        self._sync_theme_buttons(bool(self._state["dark"]))
-
-    def _switch_theme(self, mode: str) -> None:
-        subprocess.Popen(["mac-tahoe-theme-switch", mode])
-
-    def _sync_theme_buttons(self, dark: bool) -> None:
-        self.btn_dark.setObjectName("PrimaryButton" if dark else "")
-        self.btn_light.setObjectName("" if dark else "PrimaryButton")
-        for b in (self.btn_light, self.btn_dark):
-            b.style().unpolish(b)
-            b.style().polish(b)
-
-    def on_theme_changed(self, state: dict[str, object]) -> None:
-        self._sync_theme_buttons(bool(state["dark"]))
 
 
 if __name__ == "__main__":
