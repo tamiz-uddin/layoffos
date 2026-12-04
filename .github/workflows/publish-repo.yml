@@ -47,8 +47,9 @@ jobs:
         run: |
           files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py)
           for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
-          python3 -m pip install --quiet PyQt6
-          python3 -B -m unittest discover -s tests -v
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-pyqt6 >/dev/null
+          QT_QPA_PLATFORM=offscreen python3 -B -m unittest discover -s tests -v
 
   publish:
     needs: validate
