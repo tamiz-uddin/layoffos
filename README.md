@@ -27,6 +27,7 @@ scripts/
   enable-updates.sh   one-time switch to package updates for machines from older ISOs
   export-signing-key.sh  writes the public signing key into packages/layoffos-keyring/
   setup-signing-key.sh   one-time: creates the signing key, sets the GitHub secrets
+  setup-sourceforge-key.sh  one-time: CI key for uploading ISOs to SourceForge
 ```
 
 ---
@@ -126,9 +127,20 @@ You can also build the ISO in the cloud without using local CPU/bandwidth:
 4. Download the finished ISO from **Workflow Artifacts** (`layoffos-iso`) or **GitHub Releases** (`build-<run_number>`).
    - If the ISO exceeds GitHub Releases' 2 GiB file limit, it is automatically split into `.part00`, `.part01`, etc. Reassemble with:
      ```sh
-     cat layoffos-*.iso.part* > layoffos.iso
-     sha256sum -c layoffos-*.iso.sha256
+     iso=$(basename layoffos-*.iso.sha256 .sha256)
+     cat "$iso".part* > "$iso"
+     sha256sum -c "$iso.sha256"
      ```
+
+### ISO on SourceForge (one file)
+
+GitHub Releases cannot hold the ISO as one file, so "Build Layoff OS ISO" also uploads the whole ISO and its `.sha256` to https://sourceforge.net/projects/layoffos/files/ (folder `build-<run number>`), unless the `publish_sourceforge` input is unticked. One-time setup:
+
+```sh
+bash scripts/setup-sourceforge-key.sh <sourceforge-username>
+```
+
+It creates an SSH key used only by CI, stores it as the `SF_SSH_KEY` secret (not printed, then deleted locally), sets the `SF_USER` variable and writes the public key to `out/sourceforge-ci-key.pub`: add that line under SourceForge > Account Settings > SSH Settings. The workflow pins SourceForge's SSH host keys (checked against SourceForge's published fingerprints).
 
 ---
 
