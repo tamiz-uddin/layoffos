@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Layoff OS Developer Setup — macOS 27 Golden Gate toolchain installer."""
+"""Layoff OS Developer Setup — macOS 27 Golden Gate Pure Liquid Glass toolchain installer."""
 import os
 import sys
 
 from PyQt6.QtCore import QProcess
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QApplication, QCheckBox, QPlainTextEdit, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QCheckBox, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow, make_glass_card, make_header
@@ -25,7 +25,7 @@ PACKAGES = [
 
 class DevSetupWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("Developer Setup — Layoff OS", 540, 520)
+        super().__init__("Developer Setup — Layoff OS", 540, 540)
         self.proc: QProcess | None = None
 
         layout = QVBoxLayout(self)
@@ -48,6 +48,10 @@ class DevSetupWindow(GlassWindow):
         self.btn.clicked.connect(self.install_selected)
         layout.addWidget(self.btn)
 
+        self.status = QLabel("Ready to install")
+        self.status.setObjectName("SubtitleLabel")
+        layout.addWidget(self.status)
+
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setFont(QFont("SF Mono", 10))
@@ -56,8 +60,10 @@ class DevSetupWindow(GlassWindow):
     def install_selected(self) -> None:
         pkgs = [pkg for pkg, cb in self.checks if cb.isChecked()]
         if not pkgs:
+            self.status.setText("Select at least one package.")
             return
         self.btn.setEnabled(False)
+        self.status.setText(f"Installing {len(pkgs)} package(s)…")
         self.log.clear()
         user = os.environ.get("USER", "liveuser")
         cmd = f"pacman -Sy --needed --noconfirm {' '.join(pkgs)}"
@@ -70,10 +76,16 @@ class DevSetupWindow(GlassWindow):
                 bytes(self.proc.readAllStandardOutput()).decode(errors="replace").rstrip()
             )
         )
-        self.proc.finished.connect(
-            lambda code: (self.btn.setEnabled(True), self.log.appendPlainText(f"\nDone (exit {code})."))
-        )
+        self.proc.finished.connect(self._on_finished)
         self.proc.start("pkexec", ["bash", "-c", cmd])
+
+    def _on_finished(self, code: int) -> None:
+        self.btn.setEnabled(True)
+        if code == 0:
+            self.status.setText("Toolchain installed successfully.")
+        else:
+            self.status.setText(f"Install exited with code {code}.")
+        self.log.appendPlainText(f"\nDone (exit {code}).")
 
 
 if __name__ == "__main__":

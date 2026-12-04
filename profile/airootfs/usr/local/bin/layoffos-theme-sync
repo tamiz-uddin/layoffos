@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
-"""Layoff OS — Automatically sync Kvantum & GTK3/4 themes when KDE ColorScheme changes."""
+"""Layoff OS — Full Light/Dark theme sync across Kvantum, GTK3/4, portals, Plasma, Wallpaper & KWin."""
 from __future__ import annotations
 
 import configparser
+import fcntl
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 
 def _cfg_dir() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+
+
+def _runtime_dir() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/layoffos-{os.getuid()}")
+
+
+def _run(cmd: list[str]) -> None:
+    try:
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=8)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def _sync() -> None:
@@ -23,7 +37,7 @@ def _sync() -> None:
     scheme = cp.get("General", "ColorScheme", fallback="MacTahoeLiquidKdeDark")
     dark = "dark" in scheme.lower()
 
-    # 1. Sync Kvantum
+    # 1. Sync Kvantum (general + Dolphin/Finder profile)
     kv_path = cfg / "Kvantum" / "kvantum.kvconfig"
     kv_path.parent.mkdir(parents=True, exist_ok=True)
     kv = configparser.ConfigParser(interpolation=None)
@@ -46,7 +60,7 @@ def _sync() -> None:
         with kv_path.open("w", encoding="utf-8") as fh:
             kv.write(fh, space_around_delimiters=False)
 
-    # 2. Sync GTK 3 & GTK 4
+    # 2. Sync GTK 3 & GTK 4 settings.ini
     gtk_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde-Light"
     icon_theme = "MacTahoeLiquidKde-Icons-Regular-Dark" if dark else "MacTahoeLiquidKde-Icons"
     cursor_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde"
@@ -61,49 +75,137 @@ def _sync() -> None:
             g.read(ini, encoding="utf-8")
         if not g.has_section("Settings"):
             g.add_section("Settings")
-        g.set("Settings", "gtk-theme-name", gtk_theme)
-        g.set("Settings", "gtk-icon-theme-name", icon_theme)
-        g.set("Settings", "gtk-cursor-theme-name", cursor_theme)
-        g.set("Settings", "gtk-application-prefer-dark-theme", prefer_dark)
-        with ini.open("w", encoding="utf-8") as fh:
-            g.write(fh, space_around_delimiters=False)
+        changed = (
+            g.get("Settings", "gtk-theme-name", fallback="") != gtk_theme
+            or g.get("Settings", "gtk-icon-theme-name", fallback="") != icon_theme
+            or g.get("Settings", "gtk-cursor-theme-name", fallback="") != cursor_theme
+            or g.get("Settings", "gtk-application-prefer-dark-theme", fallback="") != prefer_dark
+        )
+        if changed:
+            g.set("Settings", "gtk-theme-name", gtk_theme)
+            g.set("Settings", "gtk-icon-theme-name", icon_theme)
+            g.set("Settings", "gtk-cursor-theme-name", cursor_theme)
+            g.set("Settings", "gtk-application-prefer-dark-theme", prefer_dark)
+            with ini.open("w", encoding="utf-8") as fh:
+                g.write(fh, space_around_delimiters=False)
 
-    # 3. Sync Plasma theme & KWin Aurorae decoration
-    import subprocess
+    # 3. Sync gsettings / xdg-desktop-portal (Firefox, Electron, GTK4/libadwaita live sync)
+    if shutil.which("gsettings"):
+        color_pref = "prefer-dark" if dark else "default"
+        _run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", color_pref])
+        _run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", gtk_theme])
+        _run(["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", icon_theme])
+        _run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", cursor_theme])
+
+    # 4. Sync Icons & LookAndFeelPackage in kdeglobals (only if mismatched, to avoid re-trigger loops)
+    target_laf = "org.kde.mac-tahoe-liquid-kde.dark" if dark else "org.kde.mac-tahoe-liquid-kde.light"
+    kde_changed = False
+    if cp.get("Icons", "Theme", fallback="") != icon_theme:
+        if not cp.has_section("Icons"):
+            cp.add_section("Icons")
+        cp.set("Icons", "Theme", icon_theme)
+        kde_changed = True
+    if cp.get("KDE", "LookAndFeelPackage", fallback="") != target_laf:
+        if not cp.has_section("KDE"):
+            cp.add_section("KDE")
+        cp.set("KDE", "LookAndFeelPackage", target_laf)
+        kde_changed = True
+    if kde_changed:
+        with kdeglobals.open("w", encoding="utf-8") as fh:
+            cp.write(fh, space_around_delimiters=False)
+
+    # 5. Sync Cursor theme in kcminputrc
+    kcminputrc = cfg / "kcminputrc"
+    kc = configparser.ConfigParser(interpolation=None)
+    kc.optionxform = str
+    if kcminputrc.is_file():
+        kc.read(kcminputrc, encoding="utf-8")
+    if kc.get("Mouse", "cursorTheme", fallback="") != cursor_theme:
+        if not kc.has_section("Mouse"):
+            kc.add_section("Mouse")
+        kc.set("Mouse", "cursorTheme", cursor_theme)
+        with kcminputrc.open("w", encoding="utf-8") as fh:
+            kc.write(fh, space_around_delimiters=False)
+
+    # 6. Sync Plasma desktop theme LIVE (via plasma-apply-desktoptheme so plasmashell reloads immediately)
     plasma_theme = "MacTahoeLiquidKde-Dark" if dark else "MacTahoeLiquidKde-Light"
-    aurorae_theme = "__aurorae__svg__MacGoldenGateLiquidKde-Dark" if dark else "__aurorae__svg__MacGoldenGateLiquidKde-Light"
-
     plasmarc = cfg / "plasmarc"
     pm = configparser.ConfigParser(interpolation=None)
     pm.optionxform = str
     if plasmarc.is_file():
         pm.read(plasmarc, encoding="utf-8")
-    if pm.get("Theme", "name", fallback="") != plasma_theme:
-        if not pm.has_section("Theme"):
-            pm.add_section("Theme")
-        pm.set("Theme", "name", plasma_theme)
-        with plasmarc.open("w", encoding="utf-8") as fh:
-            pm.write(fh, space_around_delimiters=False)
+    plasma_changed = pm.get("Theme", "name", fallback="") != plasma_theme
+    if plasma_changed:
+        if shutil.which("plasma-apply-desktoptheme"):
+            _run(["plasma-apply-desktoptheme", plasma_theme])
+        else:
+            if not pm.has_section("Theme"):
+                pm.add_section("Theme")
+            pm.set("Theme", "name", plasma_theme)
+            with plasmarc.open("w", encoding="utf-8") as fh:
+                pm.write(fh, space_around_delimiters=False)
 
+    # 7. Sync MacGoldenGate Light/Dark wallpaper variant (preserve custom non-Golden-Gate wallpapers)
+    wp_img = (
+        "file:///usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg"
+        if dark
+        else "file:///usr/share/wallpapers/MacGoldenGate/contents/images/4480x3088.jpg"
+    )
+    if Path(wp_img.removeprefix("file://")).is_file():
+        js = f"""
+        var ds = desktops();
+        for (var i = 0; i < ds.length; i++) {{
+            var d = ds[i];
+            if (d.wallpaperPlugin === "org.kde.image") {{
+                d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+                var cur = String(d.readConfig("Image", ""));
+                if (cur === "" || cur.indexOf("MacGoldenGate") !== -1) {{
+                    if (cur !== "{wp_img}") {{
+                        d.writeConfig("Image", "{wp_img}");
+                    }}
+                }}
+            }}
+        }}
+        """
+        _run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js])
+
+    # 8. Sync KWin Aurorae v2 window decoration + reconfigure KWin
+    aurorae_theme = "__aurorae__svg__MacGoldenGateLiquidKde-Dark" if dark else "__aurorae__svg__MacGoldenGateLiquidKde-Light"
     kwinrc = cfg / "kwinrc"
     kw = configparser.ConfigParser(interpolation=None)
     kw.optionxform = str
     if kwinrc.is_file():
         kw.read(kwinrc, encoding="utf-8")
-    if kw.get("org.kde.kdecoration2", "theme", fallback="") != aurorae_theme:
+    kwin_changed = (
+        kw.get("org.kde.kdecoration2", "theme", fallback="") != aurorae_theme
+        or kw.get("org.kde.kdecoration2", "library", fallback="") != "org.kde.kwin.aurorae.v2"
+    )
+    if kwin_changed:
         if not kw.has_section("org.kde.kdecoration2"):
             kw.add_section("org.kde.kdecoration2")
         kw.set("org.kde.kdecoration2", "library", "org.kde.kwin.aurorae.v2")
         kw.set("org.kde.kdecoration2", "theme", aurorae_theme)
         with kwinrc.open("w", encoding="utf-8") as fh:
             kw.write(fh, space_around_delimiters=False)
-        subprocess.run(
-            ["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+
+    if kwin_changed or plasma_changed or kde_changed:
+        _run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])
+        if Path("/usr/local/bin/layoffos-restore-panels").is_file():
+            _run(["/usr/local/bin/layoffos-restore-panels"])
+
+
+def main() -> int:
+    rt = _runtime_dir()
+    rt.mkdir(parents=True, exist_ok=True)
+    lock_path = rt / "layoffos-theme-sync.lock"
+    with lock_path.open("w", encoding="utf-8") as lock_fh:
+        try:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return 0
+        _sync()
+    return 0
 
 
 if __name__ == "__main__":
-    _sync()
+    raise SystemExit(main())

@@ -2,7 +2,7 @@
 Description=Watch KDE ColorScheme changes for Layoff OS theme sync
 
 [Path]
-PathModified=%h/.config/kdeglobals
+PathChanged=%h/.config/kdeglobals
 
 [Install]
 WantedBy=default.target

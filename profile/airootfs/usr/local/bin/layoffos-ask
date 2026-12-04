@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ask Layoff — macOS 27 Siri-style Liquid Glass OS command bar (Meta+Shift+Space)."""
+"""Ask Layoff — macOS 27 Siri-style Pure Liquid Glass OS command bar (Meta+Shift+Space)."""
 import ast
 import operator
 import re
@@ -7,8 +7,8 @@ import socket
 import subprocess
 import sys
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
@@ -75,7 +75,7 @@ def _run_command(text: str) -> tuple[str, bool]:
         subprocess.Popen(["/usr/local/bin/layoffos-glass"])
         return ("Opened Liquid Glass Appearance", True)
     if "fix dock" in q or "restore panels" in q or "fix top bar" in q:
-        subprocess.Popen(["/usr/local/bin/layoffos-restore-panels"])
+        subprocess.Popen(["/usr/local/bin/layoffos-restore-panels", "--force"])
         return ("Restoring Golden Gate top bar & dock", True)
     if "wifi off" in q or "turn off wifi" in q:
         subprocess.Popen(["nmcli", "radio", "wifi", "off"])
@@ -140,8 +140,7 @@ def _run_command(text: str) -> tuple[str, bool]:
 
 class AskWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("Ask Layoff OS", 580, 175, frameless=True)
-        self._corner_radius = 20
+        super().__init__("Ask Layoff OS", 580, 128, frameless=True, accent_rim=True, draggable=True)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -154,7 +153,7 @@ class AskWindow(GlassWindow):
         layout.addWidget(self.input)
 
         self.history = QListWidget()
-        self.history.setMaximumHeight(68)
+        self.history.setMaximumHeight(84)
         self.history.setVisible(False)
         layout.addWidget(self.history)
 
@@ -162,19 +161,10 @@ class AskWindow(GlassWindow):
         self.result.setObjectName("SubtitleLabel")
         layout.addWidget(self.result)
 
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = self.rect().adjusted(1, 1, -1, -1)
-        path = QPainterPath()
-        path.addRoundedRect(rect.x(), rect.y(), rect.width(), rect.height(), self._corner_radius, self._corner_radius)
-        edge = QLinearGradient(rect.left(), rect.top(), rect.right(), rect.bottom())
-        edge.setColorAt(0.0, QColor(10, 132, 255, 135))
-        edge.setColorAt(0.5, QColor(191, 90, 242, 115))
-        edge.setColorAt(1.0, QColor(100, 210, 255, 135))
-        painter.setPen(QPen(edge, 1.5))
-        painter.drawPath(path)
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
+            self.close()
+        super().changeEvent(event)
 
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape:
@@ -190,7 +180,7 @@ class AskWindow(GlassWindow):
             self.history.insertItem(0, f"› {query}  →  {msg}")
             while self.history.count() > 5:
                 self.history.takeItem(5)
-            self.resize(580, 230)
+            self.resize(580, 224)
             self.input.clear()
         if close_after:
             QApplication.processEvents()
@@ -203,4 +193,6 @@ if __name__ == "__main__":
     screen = app.primaryScreen().availableGeometry()
     win.move(screen.center().x() - win.width() // 2, screen.top() + int(screen.height() * 0.22))
     win.show()
+    win.activateWindow()
+    win.input.setFocus()
     raise SystemExit(app.exec())

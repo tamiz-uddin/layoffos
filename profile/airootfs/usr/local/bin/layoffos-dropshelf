@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Layoff OS DropShelf — macOS 27 Golden Gate Floating Glass Staging Shelf."""
+"""Layoff OS DropShelf — macOS 27 Golden Gate Floating Pure Glass Staging Shelf."""
 import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QMimeData, Qt, QUrl
 from PyQt6.QtGui import QDrag
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow, make_header
 
 
 class DraggableList(QListWidget):
-    def __init__(self) -> None:
+    def __init__(self, on_change=None) -> None:
         super().__init__()
+        self._on_change = on_change
         self.setAcceptDrops(True)
         self.setDragEnabled(True)
         self.setDefaultDropAction(Qt.DropAction.CopyAction)
@@ -39,6 +40,8 @@ class DraggableList(QListWidget):
                 item.setData(Qt.ItemDataRole.UserRole, ("text", text))
                 self.addItem(item)
         event.acceptProposedAction()
+        if self._on_change:
+            self._on_change()
 
     def startDrag(self, _actions) -> None:
         item = self.currentItem()
@@ -57,27 +60,44 @@ class DraggableList(QListWidget):
 
 class DropShelfWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("DropShelf — Layoff OS", 280, 380, frameless=True)
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        super().__init__("DropShelf — Layoff OS", 290, 390, frameless=True, draggable=True)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(10)
 
-        layout.addWidget(make_header("DropShelf", "Drag & drop files or snippets"))
+        layout.addWidget(make_header("DropShelf", "Drag to move · Drop files or snippets"))
 
-        self.list = DraggableList()
+        self.list = DraggableList(on_change=self._sync_hint)
         layout.addWidget(self.list)
+
+        self.hint = QLabel("Shelf is empty — drop items above")
+        self.hint.setObjectName("SubtitleLabel")
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.hint)
 
         row = QHBoxLayout()
         btn_clear = QPushButton("Clear")
-        btn_clear.clicked.connect(self.list.clear)
+        btn_clear.clicked.connect(self._clear)
         btn_close = QPushButton("Hide")
         btn_close.setObjectName("PrimaryButton")
         btn_close.clicked.connect(self.close)
         row.addWidget(btn_clear)
         row.addWidget(btn_close)
         layout.addLayout(row)
+
+    def _clear(self) -> None:
+        self.list.clear()
+        self._sync_hint()
+
+    def _sync_hint(self) -> None:
+        count = self.list.count()
+        self.hint.setText("Shelf is empty — drop items above" if count == 0 else f"{count} item(s) staged")
 
 
 if __name__ == "__main__":

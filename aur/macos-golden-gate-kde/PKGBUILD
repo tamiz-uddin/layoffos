@@ -273,7 +273,7 @@ for laf_id in ("org.kde.mac-tahoe-liquid-kde.light", "org.kde.mac-tahoe-liquid-k
         )
         jt = jt.replace(
             'bar.addWidget("org.kde.plasma.panelspacer");',
-            'bar.addWidget("org.kde.plasma.panelspacer");\nif (knownWidgetTypes.includes("org.layoffos.livepill")) bar.addWidget("org.layoffos.livepill");',
+            'bar.addWidget("org.kde.plasma.panelspacer");\nif (knownWidgetTypes.includes("org.layoffos.livepill")) { bar.addWidget("org.layoffos.livepill"); bar.addWidget("org.kde.plasma.panelspacer"); }',
             1,
         )
         layout_js.write_text(jt, encoding="utf-8")

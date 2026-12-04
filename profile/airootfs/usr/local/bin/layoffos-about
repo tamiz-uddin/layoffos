@@ -42,17 +42,17 @@ def _disk_root() -> str:
 
 class AboutWindow(GlassWindow):
     def __init__(self) -> None:
-        super().__init__("About Layoff OS", 460, 520)
+        super().__init__("About Layoff OS", 480, 520)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 24, 24, 22)
+        root.setContentsMargins(24, 22, 24, 22)
         root.setSpacing(12)
 
         logo_lbl = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         logo_path = Path("/usr/share/pixmaps/layoffos.png")
         if logo_path.is_file():
             pix = QPixmap(str(logo_path)).scaled(
-                96, 96, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                92, 92, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
             )
             logo_lbl.setPixmap(pix)
         root.addWidget(logo_lbl)
@@ -61,8 +61,12 @@ class AboutWindow(GlassWindow):
         title.setFont(QFont("SF Pro Display", 22, QFont.Weight.Bold))
         root.addWidget(title)
 
-        sub = QLabel("macOS 27 Golden Gate Edition · by Tamiz Uddin (tamiz.pro)", alignment=Qt.AlignmentFlag.AlignCenter)
+        sub = QLabel(
+            "macOS 27 Golden Gate Edition · by Tamiz Uddin (tamiz.pro)",
+            alignment=Qt.AlignmentFlag.AlignCenter,
+        )
         sub.setObjectName("SubtitleLabel")
+        sub.setWordWrap(True)
         root.addWidget(sub)
 
         card, cl = make_glass_card()
@@ -70,27 +74,34 @@ class AboutWindow(GlassWindow):
         info.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
         info.setHorizontalSpacing(14)
         info.setVerticalSpacing(8)
-        info.addRow("<b>Processor</b>", QLabel(_cpu_model()))
-        info.addRow("<b>Memory</b>", QLabel(_ram_total()))
-        info.addRow("<b>Kernel</b>", QLabel(platform.release()))
-        info.addRow("<b>Disk (/)</b>", QLabel(_disk_root()))
+        for label_text, val_text in (
+            ("<b>Processor</b>", _cpu_model()),
+            ("<b>Memory</b>", _ram_total()),
+            ("<b>Kernel</b>", platform.release()),
+            ("<b>Disk (/)</b>", _disk_root()),
+        ):
+            val_lbl = QLabel(val_text)
+            val_lbl.setWordWrap(True)
+            info.addRow(label_text, val_lbl)
         cl.addLayout(info)
         root.addWidget(card)
         root.addStretch(1)
 
         theme_row = QHBoxLayout()
-        btn_light = QPushButton("Golden Gate Light")
-        btn_dark = QPushButton("Golden Gate Dark")
-        btn_glass = QPushButton("Liquid Glass…")
-        btn_light.clicked.connect(lambda: subprocess.Popen(["mac-tahoe-theme-switch", "light"]))
-        btn_dark.clicked.connect(lambda: subprocess.Popen(["mac-tahoe-theme-switch", "dark"]))
-        btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/local/bin/layoffos-glass"]))
-        theme_row.addWidget(btn_light)
-        theme_row.addWidget(btn_dark)
-        theme_row.addWidget(btn_glass)
+        theme_row.setSpacing(8)
+        self.btn_light = QPushButton("Light")
+        self.btn_dark = QPushButton("Dark")
+        self.btn_glass = QPushButton("Liquid Glass…")
+        self.btn_light.clicked.connect(lambda: self._switch_theme("light"))
+        self.btn_dark.clicked.connect(lambda: self._switch_theme("dark"))
+        self.btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/local/bin/layoffos-glass"]))
+        theme_row.addWidget(self.btn_light)
+        theme_row.addWidget(self.btn_dark)
+        theme_row.addWidget(self.btn_glass)
         root.addLayout(theme_row)
 
         actions = QHBoxLayout()
+        actions.setSpacing(8)
         if shutil.which("calamares"):
             btn_install = QPushButton("Install Layoff OS")
             btn_install.setObjectName("PrimaryButton")
@@ -100,6 +111,21 @@ class AboutWindow(GlassWindow):
         btn_update.clicked.connect(lambda: subprocess.Popen(["/usr/local/bin/layoffos-updater"]))
         actions.addWidget(btn_update)
         root.addLayout(actions)
+
+        self._sync_theme_buttons(bool(self._state["dark"]))
+
+    def _switch_theme(self, mode: str) -> None:
+        subprocess.Popen(["mac-tahoe-theme-switch", mode])
+
+    def _sync_theme_buttons(self, dark: bool) -> None:
+        self.btn_dark.setObjectName("PrimaryButton" if dark else "")
+        self.btn_light.setObjectName("" if dark else "PrimaryButton")
+        for b in (self.btn_light, self.btn_dark):
+            b.style().unpolish(b)
+            b.style().polish(b)
+
+    def on_theme_changed(self, state: dict[str, object]) -> None:
+        self._sync_theme_buttons(bool(state["dark"]))
 
 
 if __name__ == "__main__":

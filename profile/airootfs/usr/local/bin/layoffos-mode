@@ -37,6 +37,7 @@ case "$MODE" in
         ;;
     normal|*)
         kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
+        kwriteconfig6 --file kwinrc --group NightColor --key Active false
         qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
             var ds = desktops();
             for (var i = 0; i < ds.length; i++) {

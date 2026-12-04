@@ -87,12 +87,24 @@ rm -f /usr/share/applications/org.kde.plasma-welcome.desktop \
       /etc/xdg/autostart/org.kde.discover.notifier.desktop \
       /etc/xdg/autostart/kup-daemon.desktop
 
+# Tune /etc/pacman.conf inside the live/installed image
+if [ -f /etc/pacman.conf ]; then
+    sed -i 's/^#Color/Color\nILoveCandy/' /etc/pacman.conf
+    sed -i 's/^#VerbosePkgLists/VerbosePkgLists/' /etc/pacman.conf
+    sed -i 's/^#\?ParallelDownloads = .*/ParallelDownloads = 10/' /etc/pacman.conf
+fi
+
 # Services for the live session (and, via unpackfs, the installed system)
 systemctl set-default graphical.target
 systemctl enable sddm.service
 systemctl enable NetworkManager.service
+systemctl enable iwd.service
 systemctl enable bluetooth.service
 systemctl enable systemd-timesyncd.service
+systemctl enable earlyoom.service
+systemctl enable power-profiles-daemon.service
+systemctl enable fstrim.timer
+systemctl enable paccache.timer
 
 # Plymouth graphical boot splash (rebuild initramfs so layoffos-apple is baked in)
 if [ -f /usr/share/plymouth/themes/layoffos-apple/logo.png ] && [ -d /usr/share/plymouth/themes/spinner ]; then

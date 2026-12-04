@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# First-login setup for macOS 27 Golden Gate Liquid Glass desktop on Layoff OS
+# Layoff OS — Golden Gate Liquid Glass session & boot sync.
+# Runs on every login to keep theme, top bar, bottom dock, and KWin glass synced;
+# one-time first-login actions (desktop widgets & About welcome) are gated by $MARKER.
 set -u
 
 MARKER="${XDG_CONFIG_HOME:-$HOME/.config}/layoffos-golden-gate-applied"
-[ -f "$MARKER" ] && exit 0
-
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}"
 mkdir -p "$STATE_DIR"
 exec >>"$STATE_DIR/layoffos-golden-gate.log" 2>&1
-echo "=== $(date -Is) starting Golden Gate first-login setup ==="
+echo "=== $(date -Is) starting Golden Gate session sync ==="
 
 # Wait for PlasmaShell DBus interface
 for _ in $(seq 1 45); do
@@ -18,52 +18,38 @@ for _ in $(seq 1 45); do
     sleep 1
 done
 
-# Place macOS-style desktop widgets (Calendar, Analog Clock, Timer) on the left of desktop 0
-qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
-    var ds = desktops();
-    if (ds.length > 0) {
-        var d = ds[0];
-        var widgets = [
-            ["com.jaxparrow07.macoswidgets.calendar", 24, 52, 200, 200],
-            ["com.jaxparrow07.macoswidgets.clock-analog", 24, 268, 200, 200],
-            ["com.jaxparrow07.macoswidgets.timer", 24, 484, 200, 200]
-        ];
-        for (var i = 0; i < widgets.length; i++) {
-            var id = widgets[i][0];
-            if (knownWidgetTypes.includes(id)) {
-                d.addWidget(id, widgets[i][1], widgets[i][2], widgets[i][3], widgets[i][4]);
+# One-time first-login desktop widget placement
+if [ ! -f "$MARKER" ]; then
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+        var ds = desktops();
+        if (ds.length > 0) {
+            var d = ds[0];
+            var widgets = [
+                ["com.jaxparrow07.macoswidgets.calendar", 24, 52, 200, 200],
+                ["com.jaxparrow07.macoswidgets.clock-analog", 24, 268, 200, 200],
+                ["com.jaxparrow07.macoswidgets.timer", 24, 484, 200, 200]
+            ];
+            for (var i = 0; i < widgets.length; i++) {
+                var id = widgets[i][0];
+                if (knownWidgetTypes.includes(id)) {
+                    d.addWidget(id, widgets[i][1], widgets[i][2], widgets[i][3], widgets[i][4]);
+                }
             }
         }
-    }
-' || true
+    ' || true
+fi
 
-# Sync Kvantum/GTK3/4, verify top bar & centered dock, and start theme watcher
+# Every-boot sync: Kvantum/GTK/portals/Plasma/Wallpaper/KWin + top bar & centered dock
+systemctl --user enable --now layoffos-theme-sync.path >/dev/null 2>&1 || true
 /usr/local/bin/layoffos-theme-sync || true
 /usr/local/bin/layoffos-restore-panels || true
-systemctl --user enable --now layoffos-theme-sync.path >/dev/null 2>&1 || true
+qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
 
-# Ensure floatingApplets=1 on top bar, centered fit-content dock, & reconfigure KWin Liquid Glass
-kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 2" --key floatingApplets 1 || true
-kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 3" --key floating 1 || true
-kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 3" --key panelLengthMode 1 || true
-kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 3" --key panelOpacity 2 || true
-qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
-    var ps = panels();
-    for (var i = 0; i < ps.length; i++) {
-        if (ps[i].location === "bottom") {
-            ps[i].alignment = "center";
-            ps[i].lengthMode = "fit";
-            ps[i].floating = true;
-            ps[i].opacity = "translucent";
-            ps[i].height = 68;
-        }
-    }
-' >/dev/null 2>&1 || true
-qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure || true
-
-mkdir -p "$(dirname "$MARKER")"
-touch "$MARKER"
-echo "=== $(date -Is) Golden Gate first-login setup completed ==="
-
-# Open About / Welcome window on first login
-nohup /usr/local/bin/layoffos-about >/dev/null 2>&1 &
+if [ ! -f "$MARKER" ]; then
+    mkdir -p "$(dirname "$MARKER")"
+    touch "$MARKER"
+    echo "=== $(date -Is) Golden Gate first-login setup completed ==="
+    nohup /usr/local/bin/layoffos-about >/dev/null 2>&1 &
+else
+    echo "=== $(date -Is) Golden Gate boot sync completed ==="
+fi

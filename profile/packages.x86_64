@@ -27,9 +27,17 @@ dbus
 # --- Live networking ---
 networkmanager
 iwd
-wpa_supplicant
-dhcpcd
 wireless-regdb
+
+# --- Performance, Power & GPU Hardware Acceleration ---
+zram-generator
+earlyoom
+power-profiles-daemon
+thermald
+mesa
+vulkan-intel
+vulkan-radeon
+intel-media-driver
 
 # --- KDE Plasma 6 desktop (Wayland + XWayland) ---
 plasma-meta

@@ -1,0 +1,7 @@
+# Layoff OS — Automatic I/O scheduler tuning by drive type
+# NVMe SSD: none (direct submission queue)
+ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/scheduler}="none"
+# SATA/SAS SSD & eMMC: mq-deadline
+ACTION=="add|change", KERNEL=="sd[a-z]|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+# Rotational HDD: bfq
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
