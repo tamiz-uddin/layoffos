@@ -1,8 +1,8 @@
 [Plymouth Theme]
-Name=Layoff OS Apple
-Description=Minimalist bitten-apple boot splash for Layoff OS
+Name=Layoff OS
+Description=Layoff OS boot splash
 ModuleName=script
 
 [script]
-ImageDir=/usr/share/plymouth/themes/layoffos-apple
-ScriptFile=/usr/share/plymouth/themes/layoffos-apple/layoffos-apple.script
+ImageDir=/usr/share/plymouth/themes/layoffos-splash
+ScriptFile=/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script

@@ -1,4 +1,4 @@
-"""Shared macOS 27 (Golden Gate) Pure Liquid Glass UI kit for Layoff OS PyQt6 apps."""
+"""Shared Golden Gate Pure Liquid Glass UI kit for Layoff OS PyQt6 apps."""
 from __future__ import annotations
 
 import configparser
@@ -61,7 +61,7 @@ def read_theme_state() -> dict[str, object]:
 
 
 def palette_tokens(state: dict[str, object] | None = None) -> dict[str, str]:
-    """Return RGBA/hex styling tokens calibrated to pure macOS 27 Golden Gate Liquid Glass."""
+    """Return RGBA/hex styling tokens calibrated to Golden Gate Liquid Glass."""
     st = state or read_theme_state()
     dark = bool(st["dark"])
     reduce_t = bool(st["reduce_transparency"])
@@ -115,7 +115,7 @@ def apply_glass_stylesheet(widget: QWidget, state: dict[str, object] | None = No
         f"""
         QWidget {{
             color: {t['text']};
-            font-family: "SF Pro Text", "Inter", sans-serif;
+            font-family: "Inter", sans-serif;
             font-size: 13px;
         }}
         QWidget#HeaderBox, QLabel, QCheckBox {{
@@ -221,7 +221,7 @@ def apply_glass_stylesheet(widget: QWidget, state: dict[str, object] | None = No
 
 
 class GlassWindow(QWidget):
-    """Pure single-layer macOS 27 Golden Gate Liquid Glass window with live theme sync.
+    """Pure single-layer Golden Gate Liquid Glass window with live theme sync.
 
     - Decorated windows (`frameless=False`) let KWin's `Effect-liquidglass`, Aurorae v2,
       and `KDE-Rounded-Corners` own the outer geometry and backdrop blur, filling the
@@ -402,7 +402,7 @@ def make_header(title_text: str, subtitle_text: str = "") -> QWidget:
     v.setSpacing(2)
     title = QLabel(title_text)
     title.setObjectName("TitleLabel")
-    title.setFont(QFont("SF Pro Display", 16, QFont.Weight.Bold))
+    title.setFont(QFont("Inter Display", 16, QFont.Weight.Bold))
     v.addWidget(title)
     if subtitle_text:
         sub = QLabel(subtitle_text)

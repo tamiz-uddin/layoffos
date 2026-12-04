@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Layoff OS Developer Setup — macOS 27 Golden Gate Pure Liquid Glass toolchain installer."""
+"""Layoff OS Developer Setup — Golden Gate Pure Liquid Glass toolchain installer."""
 import os
 import sys
 
@@ -54,7 +54,7 @@ class DevSetupWindow(GlassWindow):
 
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
-        self.log.setFont(QFont("SF Mono", 10))
+        self.log.setFont(QFont("JetBrainsMono Nerd Font Mono", 10))
         layout.addWidget(self.log)
 
     def install_selected(self) -> None:

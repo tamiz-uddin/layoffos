@@ -1,8 +1,8 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=6
-pkgdesc="macOS 27 Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
+pkgrel=7
+pkgdesc="Golden Gate Liquid Glass shell, dock, control center, and Light/Dark themes for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
 license=('GPL-3.0-or-later')
@@ -410,9 +410,9 @@ PYEOF
   tar --zstd -xf "${srcdir}/src/offline/cursors/MacTahoeLiquidKde-Cursors.tar.zst" -C "${pkgdir}/usr/share/icons"
   tar --zstd -xf "${srcdir}/src/offline/icons/MacTahoeLiquidKde-Icons.tar.zst" -C "${pkgdir}/usr/share/icons"
 
-  # Install SF Pro & SF Mono fonts
-  install -d "${pkgdir}/usr/share/fonts/macos-golden-gate"
-  find "${srcdir}/src/offline/fonts" -type f \( -name "*.ttf" -o -name "*.otf" \) -exec cp -a {} "${pkgdir}/usr/share/fonts/macos-golden-gate/" \;
+  # SF Pro / SF Mono from the upstream bundle are NOT installed: Apple's font
+  # licence limits them to Apple platforms. Layoff OS maps those family names
+  # to Inter / JetBrains Mono via /etc/fonts/conf.d/60-layoffos-font-aliases.conf.
 
   # Install MacGoldenGate wallpaper with AI-generated Light & Dark wallpapers
   install -d "${pkgdir}/usr/share/wallpapers"

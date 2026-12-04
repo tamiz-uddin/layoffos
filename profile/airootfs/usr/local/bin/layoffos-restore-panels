@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Layoff OS — Self-healing top bar & bottom dock recovery and property sync.
-# Ensures both the macOS 27 Golden Gate top menu bar and bottom floating dock exist
+# Ensures both the Golden Gate top menu bar and bottom floating dock exist
 # with accurate applets, spacers, opacity, and dynamic plasmashellrc panel IDs.
 set -u
 
@@ -103,7 +103,7 @@ if [ "${HAS_TOP:-0}" = "0" ]; then
         if (clock) {
             clock.currentConfigGroup = ["Appearance"];
             clock.writeConfig("autoFontAndSize", "false");
-            clock.writeConfig("fontFamily", "SF Pro Text");
+            clock.writeConfig("fontFamily", "Inter");
             clock.writeConfig("fontSize", 10);
             clock.writeConfig("fontWeight", 500);
             clock.writeConfig("showDate", "true");

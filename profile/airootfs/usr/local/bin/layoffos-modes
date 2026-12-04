@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Layoff OS Focus Modes GUI — macOS 27 Golden Gate Pure Liquid Glass."""
+"""Layoff OS Focus Modes GUI — Golden Gate Pure Liquid Glass."""
 import os
 import subprocess
 import sys

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Layoff OS Golden Gate Setup
-Comment=Apply macOS 27 Golden Gate desktop layout on first login
+Comment=Apply Golden Gate desktop layout on first login
 Exec=/usr/local/bin/layoffos-golden-gate-setup
 OnlyShowIn=KDE;
 NoDisplay=true

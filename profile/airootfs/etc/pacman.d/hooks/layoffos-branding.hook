@@ -1,0 +1,28 @@
+# Re-apply Layoff OS branding after packages that own the overridden files
+# are installed or upgraded. See /usr/lib/layoffos/apply-branding.
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = plasma-workspace
+Target = plasma-desktop
+Target = libplasma
+Target = breeze
+Target = macos-golden-gate-kde
+Target = calamares
+Target = qt6-tools
+Target = avahi
+Target = hwloc
+Target = v4l-utils
+Target = discover
+Target = kup
+Target = plasma-welcome
+Target = oxygen
+
+[Action]
+Description = Applying Layoff OS branding...
+When = PostTransaction
+Depends = python
+Exec = /usr/bin/python3 /usr/lib/layoffos/apply-branding

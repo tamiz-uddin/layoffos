@@ -19,7 +19,7 @@ aur/whitesur-*/
 !profile/syslinux/splash.png
 !profile/airootfs/etc/calamares/branding/layoffos/*.png
 !profile/airootfs/usr/share/pixmaps/layoffos.png
-!profile/airootfs/usr/share/plymouth/themes/layoffos-apple/logo.png
+!profile/airootfs/usr/share/plymouth/themes/layoffos-splash/logo.png
 
 # Python bytecode
 __pycache__/

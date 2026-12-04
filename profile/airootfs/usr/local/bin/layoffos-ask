@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ask Layoff — macOS 27 Siri-style Pure Liquid Glass OS command bar (Meta+Shift+Space)."""
+"""Ask Layoff — Pure Liquid Glass OS command bar (Meta+Shift+Space)."""
 import ast
 import operator
 import re
@@ -148,7 +148,7 @@ class AskWindow(GlassWindow):
 
         self.input = QLineEdit()
         self.input.setPlaceholderText("Ask Layoff OS… ('frosted glass', 'dark mode', 'fix dock', '25*14')")
-        self.input.setFont(QFont("SF Pro Text", 13))
+        self.input.setFont(QFont("Inter", 13))
         self.input.returnPressed.connect(self.on_enter)
         layout.addWidget(self.input)
 

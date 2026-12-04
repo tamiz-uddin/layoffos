@@ -57,7 +57,7 @@ PlasmoidItem {
             PlasmaComponents.Label {
                 text: root.trackTitle !== "" ? root.trackTitle : "Layoff OS · Golden Gate"
                 color: Kirigami.Theme.textColor
-                font.family: "SF Pro Text"
+                font.family: "Inter"
                 font.pixelSize: 11
                 font.weight: Font.Medium
                 elide: Text.ElideRight
@@ -86,7 +86,7 @@ PlasmoidItem {
             PlasmaComponents.Label {
                 text: root.trackTitle !== "" ? root.trackTitle : "Layoff OS Live Capsule"
                 color: Kirigami.Theme.textColor
-                font.family: "SF Pro Text"
+                font.family: "Inter"
                 font.pixelSize: 13
                 font.bold: true
                 elide: Text.ElideRight
@@ -97,7 +97,7 @@ PlasmoidItem {
                 text: root.hasPlayer && mprisModel.currentPlayer.artist ? mprisModel.currentPlayer.artist : "Golden Gate · Tamiz Uddin (tamiz.pro)"
                 color: Kirigami.Theme.textColor
                 opacity: 0.72
-                font.family: "SF Pro Text"
+                font.family: "Inter"
                 font.pixelSize: 11
                 elide: Text.ElideRight
                 Layout.fillWidth: true

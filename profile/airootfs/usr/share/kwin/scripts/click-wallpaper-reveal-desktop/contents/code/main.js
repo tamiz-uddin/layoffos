@@ -1,4 +1,4 @@
-// macOS-style "Click wallpaper to reveal desktop" for KDE Plasma 6.8 KWin
+// "Click wallpaper to reveal desktop" for KDE Plasma 6.8 KWin
 
 let prevWasNormal = false;
 let lastWindowRemovedAt = 0;

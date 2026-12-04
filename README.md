@@ -1,6 +1,6 @@
 # Layoff OS
 
-A premium, macOS 27 (Golden Gate) "Liquid Glass"-inspired Arch Linux distribution with a KDE Plasma 6 desktop, built as a bootable ISO via `archiso`.
+A premium, "Golden Gate Liquid Glass"-styled Arch Linux distribution with a KDE Plasma 6 desktop, built as a bootable ISO via `archiso`.
 
 ## Layout
 
@@ -13,7 +13,7 @@ profile/              archiso profile (the ISO definition)
   pacman.conf         repos (Arch core/extra + local layoffos repo)
   airootfs/           root filesystem overlay (theming, Calamares, Layoff OS apps, services)
   grub/ syslinux/ efiboot/   bootloader configs
-aur/                  AUR PKGBUILD sources (Calamares, macOS 27 Golden Gate KDE, Inter fonts)
+aur/                  AUR PKGBUILD sources (Calamares, Golden Gate Liquid KDE, Inter fonts)
 aur-repo/x86_64/      built packages + repo database (local pacman repo)
 scripts/
   build-packages.sh   builds AUR packages inside the Arch container
@@ -119,11 +119,26 @@ You can also build the ISO in the cloud without using local CPU/bandwidth:
 
 ## Features
 
-- KDE Plasma 6 (Wayland) with **macOS 27 Golden Gate Liquid Glass** layout: global menu top bar, Control Center, `LivePill` media/status capsule, and centered floating dock
+- KDE Plasma 6 (Wayland) with **Golden Gate Liquid Glass** layout: global menu top bar, Control Center, `LivePill` media/status capsule, and centered floating dock
 - **Liquid Glass Appearance (`layoffos-glass`)**: live Clear → Frosted → Tinted opacity slider, Reduce Transparency solid mode, and window corner radius presets
 - **Self-Healing Panel Guard (`layoffos-restore-panels`)**: protects top bar and bottom dock across theme switches
-- **Upgraded Golden Gate Glass System Apps**: `layoffos-about`, `layoffos-ask` (Siri-style command overlay), `layoffos-modes`, `layoffos-updater`, `layoffos-dev-setup`, and `layoffos-dropshelf`
-- macOS 27 Golden Gate Light & Dark themes (Plasma, Kvantum, GTK 3/4, Aurorae v2, icons, cursors, SF Pro & Inter fonts)
+- **Upgraded Golden Gate Glass System Apps**: `layoffos-about`, `layoffos-ask` (command overlay), `layoffos-modes`, `layoffos-updater`, `layoffos-dev-setup`, and `layoffos-dropshelf`
+- Golden Gate Light & Dark themes (Plasma, Kvantum, GTK 3/4, Aurorae v2, icons, cursors, Inter & JetBrains Mono fonts)
 - Breeze SDDM login theme with Golden Gate wallpaper, autologin live user (`liveuser` / `layoff`)
 - Calamares GUI installer with Layoff OS branding (by Tamiz Uddin · https://tamiz.pro); installs the live system via `unpackfs`
 - Bootable on BIOS (syslinux) and UEFI (systemd-boot + GRUB on installed systems)
+
+## Installed system
+
+Calamares copies the live image, then turns it into a normal Arch install:
+
+| Step (`etc/calamares/modules/`) | What it does |
+|---|---|
+| `shellprocess-remove-live-user.conf` | Deletes `liveuser` before the `users` step, so the new user gets UID 1000 |
+| `shellprocess-prepare-boot.conf` | Restores `/boot/vmlinuz-*` (stripped by `mkarchiso`), drops the archiso mkinitcpio drop-in, runs `mkinitcpio -P` before GRUB is configured |
+| `services-systemd.conf` | Enables NetworkManager and desktop services; disables the live ISO's systemd-networkd stack and archiso units |
+| `shellprocess.conf` | Removes live-only config (volatile journal, no-suspend, archiso SSH/resolved/network files, autologin, NOPASSWD sudo, polkit rule), generates a per-install pacman keyring, uninstalls Calamares |
+
+Branding that overrides package-owned files (`os-release`, Breeze → Fluid Glass themes, launcher clean-up) lives in `/usr/lib/layoffos/apply-branding` and is re-applied after relevant upgrades by `/etc/pacman.d/hooks/layoffos-branding.hook`.
+
+Apple's SF fonts are not shipped. `/etc/fonts/conf.d/60-layoffos-font-aliases.conf` maps SF Pro / SF Mono requests from the upstream theme to Inter and JetBrains Mono.

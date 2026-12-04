@@ -7,7 +7,7 @@
                 "Website": "https://tamiz.pro"
             }
         ],
-        "Description": "macOS-style click wallpaper to reveal desktop",
+        "Description": "Click wallpaper to reveal desktop",
         "Icon": "preferences-system-windows",
         "Id": "click-wallpaper-reveal-desktop",
         "License": "GPL-3.0-or-later",

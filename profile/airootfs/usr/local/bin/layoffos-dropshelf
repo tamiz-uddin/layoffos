@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Layoff OS DropShelf — macOS 27 Golden Gate Floating Pure Glass Staging Shelf."""
+"""Layoff OS DropShelf — Golden Gate Floating Pure Glass Staging Shelf."""
 import sys
 from pathlib import Path
 

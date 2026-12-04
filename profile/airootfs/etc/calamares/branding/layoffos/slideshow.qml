@@ -21,7 +21,7 @@ Rectangle {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "macOS Golden Gate on Arch Linux  ·  by Tamiz Uddin  ·  tamiz.pro"
+            text: "Golden Gate Liquid Glass on Arch Linux  ·  by Tamiz Uddin  ·  tamiz.pro"
             color: "#9fb3c8"
             font.pixelSize: 18
         }

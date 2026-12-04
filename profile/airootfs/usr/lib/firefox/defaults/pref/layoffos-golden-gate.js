@@ -1,4 +1,4 @@
-// Layoff OS — macOS 27 Golden Gate Firefox Wayland Smoothness
+// Layoff OS — Golden Gate Firefox Wayland Smoothness
 pref("gfx.webrender.all", true);
 pref("apz.overscroll.enabled", true);
 pref("general.smoothScroll.msdPhysics.enabled", true);

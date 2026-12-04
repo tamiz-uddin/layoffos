@@ -7,12 +7,12 @@ widgetStyle=MacTahoe
 [General]
 ColorScheme=MacTahoeLiquidKdeDark
 Name=Tamiz Uddin
-fixed=SF Mono,10,-1,5,50,0,0,0,0,0
-font=SF Pro Text,10,-1,5,50,0,0,0,0,0
-menuFont=SF Pro Text,10,-1,5,50,0,0,0,0,0
-smallestReadableFont=SF Pro Text,8,-1,5,50,0,0,0,0,0
-taskbarFont=SF Pro Text,10,-1,5,50,0,0,0,0,0
-toolBarFont=SF Pro Text,10,-1,5,50,0,0,0,0,0
+fixed=JetBrainsMono Nerd Font Mono,10,-1,5,50,0,0,0,0,0
+font=Inter,10,-1,5,50,0,0,0,0,0
+menuFont=Inter,10,-1,5,50,0,0,0,0,0
+smallestReadableFont=Inter,8,-1,5,50,0,0,0,0,0
+taskbarFont=Inter,10,-1,5,50,0,0,0,0,0
+toolBarFont=Inter,10,-1,5,50,0,0,0,0,0
 
 [Icons]
 Theme=MacTahoeLiquidKde-Icons-dark

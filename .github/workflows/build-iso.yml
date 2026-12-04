@@ -20,7 +20,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Shell scripts (shellcheck, errors only)
+        run: |
+          files=$(grep -rlE '^#!.*(bash|/sh)' scripts profile/airootfs/usr/local/bin profile/airootfs/root profile/profiledef.sh)
+          echo "$files"
+          shellcheck -S error $files
+
+      - name: Python scripts compile
+        run: |
+          files=$(grep -rlE '^#!.*python' profile/airootfs/usr/local/bin profile/airootfs/usr/lib/layoffos; ls profile/airootfs/usr/lib/layoffos/*.py)
+          echo "$files"
+          for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
+
+      - name: Calamares configs parse as YAML
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 -c 'import glob, sys, yaml; [yaml.safe_load(open(f)) for f in glob.glob("profile/airootfs/etc/calamares/**/*.conf", recursive=True)]; print("ok")'
+
   build-iso:
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - name: Maximize free disk space on runner
@@ -92,7 +116,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: "Layoff OS Golden Gate (Build #${{ github.run_number }})"
           body: |
-            Automated cloud build of **Layoff OS (macOS 27 Golden Gate Edition)**.
+            Automated cloud build of **Layoff OS (Golden Gate Edition)**.
             - ISO: `${{ steps.prep.outputs.iso_name }}`
             - If split into `.part00`, `.part01`, reassemble with:
               `cat ${{ steps.prep.outputs.iso_name }}.part* > ${{ steps.prep.outputs.iso_name }}`

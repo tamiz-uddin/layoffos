@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""About Layoff OS — macOS 27 Golden Gate system overview & quick setup window."""
+"""About Layoff OS — Golden Gate system overview & quick setup window."""
 import platform
 import shutil
 import subprocess
@@ -58,11 +58,11 @@ class AboutWindow(GlassWindow):
         root.addWidget(logo_lbl)
 
         title = QLabel("Layoff OS", alignment=Qt.AlignmentFlag.AlignCenter)
-        title.setFont(QFont("SF Pro Display", 22, QFont.Weight.Bold))
+        title.setFont(QFont("Inter Display", 22, QFont.Weight.Bold))
         root.addWidget(title)
 
         sub = QLabel(
-            "macOS 27 Golden Gate Edition · by Tamiz Uddin (tamiz.pro)",
+            "Golden Gate Edition · by Tamiz Uddin (tamiz.pro)",
             alignment=Qt.AlignmentFlag.AlignCenter,
         )
         sub.setObjectName("SubtitleLabel")
