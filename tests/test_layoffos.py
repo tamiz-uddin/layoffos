@@ -107,6 +107,7 @@ class TestThemeSyncAndBranding(unittest.TestCase):
                 "usr/share/plasma/look-and-feel/org.kde.breezedark.desktop",
                 "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.light",
                 "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/layouts",
+                "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/lockscreen",
                 "usr/share/plasma/desktoptheme/default",
                 "usr/share/plasma/desktoptheme/breeze-light",
                 "usr/share/plasma/desktoptheme/breeze-dark",
@@ -139,6 +140,10 @@ class TestThemeSyncAndBranding(unittest.TestCase):
                 "LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark\nColorScheme=MacTahoeLiquidKdeDark\n",
                 encoding="utf-8",
             )
+            (root / "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/lockscreen/LockScreen.qml").write_text(
+                "import QtQuick\nItem {}\n",
+                encoding="utf-8",
+            )
             for cs in ("BreezeClassic.colors", "BreezeLight.colors", "BreezeDark.colors", "KvArc.colors", "MacTahoeLiquidKdeLight.colors", "MacTahoeLiquidKdeDark.colors"):
                 (root / "usr/share/color-schemes" / cs).write_text("[General]\nName=Test\n", encoding="utf-8")
             for ic in ("MacTahoeLiquidKde-Icons", "breeze", "breeze-dark"):
@@ -163,6 +168,9 @@ class TestThemeSyncAndBranding(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (root / "usr/share/color-schemes").iterdir()), ["MacTahoeLiquidKdeDark.colors"])
             self.assertEqual(sorted(p.name for p in (root / "usr/share/themes").iterdir()), ["MacTahoeLiquidKde-Dark"])
             self.assertIn("Hidden=true", (root / "usr/share/icons/breeze/index.theme").read_text(encoding="utf-8"))
+            self.assertTrue(
+                (root / "usr/share/plasma/look-and-feel/org.kde.breezedark.desktop/contents/lockscreen/LockScreen.qml").is_file()
+            )
 
     def test_sync_user_configs_migrates_updates_and_preserves_custom(self) -> None:
         sync_mod = _load_script("sync_user_configs_mod", LIB_DIR / "sync-user-configs")

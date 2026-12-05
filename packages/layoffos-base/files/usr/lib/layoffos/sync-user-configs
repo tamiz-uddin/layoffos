@@ -36,6 +36,10 @@ MANAGED_INI: dict[str, tuple[tuple[str, str], ...]] = {
     "baloofilerc": (
         ("Basic Settings", "Indexing-Enabled"),
     ),
+    "kscreenlockerrc": (
+        ("Greeter", "WallpaperPlugin"),
+        ("Greeter][Wallpaper][org.kde.image][General", "Image"),
+    ),
 }
 
 # Relative paths under skel_root; `.config/...` maps into cfg_dir so XDG_CONFIG_HOME

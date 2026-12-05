@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=Layoff OS Liquid Glass
+Description=Layoff OS Golden Gate Dark Liquid Glass login screen
+Author=Tamiz Uddin
+License=GPL-2.0-or-later
+Type=sddm-theme
+Version=1.0
+Website=https://tamiz.pro
+MainScript=Main.qml
+ConfigFile=theme.conf
+TranslationsDirectory=translations
+Theme-Id=layoffos-sddm
+Theme-API=2.0
+QtVersion=6
