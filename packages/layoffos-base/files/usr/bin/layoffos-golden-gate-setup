@@ -39,11 +39,43 @@ if [ ! -f "$MARKER" ]; then
     ' || true
 fi
 
-# Every-boot sync: user defaults migration, Kvantum/GTK/portals/Plasma/Wallpaper/KWin + top bar & centered dock
+# One-time migration: the animated wallpaper used to be on by default. It
+# redraws the whole screen every frame, so it is now off by default; switch it
+# off once for existing users. Anyone who turns it back on afterwards keeps it.
+WALLPAPER_MIGRATED="$STATE_DIR/layoffos/wallpaper-animations-default-off"
+if [ ! -f "$WALLPAPER_MIGRATED" ]; then
+    if qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+        var ds = desktops();
+        for (var i = 0; i < ds.length; i++) {
+            if (ds[i].wallpaperPlugin === "org.layoffos.wallpaper") {
+                ds[i].currentConfigGroup = ["Wallpaper", "org.layoffos.wallpaper", "General"];
+                if (String(ds[i].readConfig("EnableAnimations", false)) === "true") {
+                    ds[i].writeConfig("EnableAnimations", false);
+                }
+            }
+        }
+    ' >/dev/null 2>&1; then
+        mkdir -p "$(dirname "$WALLPAPER_MIGRATED")"
+        touch "$WALLPAPER_MIGRATED"
+    fi
+fi
+
+# Every-boot sync: user defaults migration, Kvantum/GTK/portals/Plasma/Wallpaper/KWin + top bar & centered dock.
+# Each step may want KWin to reload its config; collect the requests and
+# reload once at the end, because every reload restarts all effects (a visible stutter).
+DEFER_FLAG="${XDG_RUNTIME_DIR:-/tmp}/layoffos-kwin-reconfigure.$$"
+rm -f "$DEFER_FLAG"
+export LAYOFFOS_DEFER_KWIN_RECONFIGURE="$DEFER_FLAG"
 systemctl --user enable --now layoffos-theme-sync.path >/dev/null 2>&1 || true
 /usr/bin/python3 /usr/lib/layoffos/sync-user-configs || true
 /usr/bin/layoffos-theme-sync || true
 /usr/bin/layoffos-restore-panels || true
+unset LAYOFFOS_DEFER_KWIN_RECONFIGURE
+if [ -e "$DEFER_FLAG" ]; then
+    rm -f "$DEFER_FLAG"
+    qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+    echo "KWin reconfigured once after session sync"
+fi
 
 if [ ! -f "$MARKER" ]; then
     mkdir -p "$(dirname "$MARKER")"

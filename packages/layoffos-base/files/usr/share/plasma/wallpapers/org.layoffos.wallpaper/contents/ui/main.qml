@@ -6,7 +6,9 @@ WallpaperItem {
     id: root
 
     readonly property var cfg: root.configuration
-    readonly property bool animOn: cfg["EnableAnimations"] !== false
+    // Off unless switched on: while anything here animates, the whole desktop
+    // (and every glass surface above it) is redrawn every frame.
+    readonly property bool animOn: cfg["EnableAnimations"] === true
     readonly property bool planeOn: cfg["ShowPaperPlane"] !== false
 
     Component.onCompleted: {
@@ -25,6 +27,10 @@ WallpaperItem {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: true
+        // Decode at screen resolution, not the file's 4480x3088 (~55 MB of
+        // texture). With PreserveAspectCrop Qt picks the size that covers.
+        sourceSize.width: root.width > 0 ? Math.ceil(root.width * Screen.devicePixelRatio) : 0
+        sourceSize.height: root.height > 0 ? Math.ceil(root.height * Screen.devicePixelRatio) : 0
     }
 
     // Subtle breathing warm copper Liquid Glass glow

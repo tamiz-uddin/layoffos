@@ -7,13 +7,15 @@ keys the user explicitly customized afterwards.
 """
 from __future__ import annotations
 
-import configparser
 import hashlib
 import json
 import os
 import shutil
-import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/layoffos")
+from kconfig_io import kwin_reconfigure, read_ini, write_kde_entries  # noqa: E402
 
 MANAGED_INI: dict[str, tuple[tuple[str, str], ...]] = {
     "kwinrc": (
@@ -28,7 +30,7 @@ MANAGED_INI: dict[str, tuple[tuple[str, str], ...]] = {
         ("Plugins", "kwin4_effect_scaleEnabled"),
         ("Plugins", "kwin4_effect_magiclampEnabled"),
         ("Plugins", "liquidglassEnabled"),
-        ("Plugins", "kwin4_effect_shapecornersEnabled"),
+        ("Plugins", "shapecornersEnabled"),
     ),
     "kdeglobals": (
         ("KDE", "AnimationDurationFactor"),
@@ -57,20 +59,6 @@ MANAGED_FILES: tuple[str, ...] = (
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _read_ini(path: Path) -> configparser.ConfigParser:
-    cp = configparser.ConfigParser(interpolation=None, strict=False)
-    cp.optionxform = str
-    if path.is_file():
-        cp.read(path, encoding="utf-8")
-    return cp
-
-
-def _write_ini(path: Path, cp: configparser.ConfigParser) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as fh:
-        cp.write(fh, space_around_delimiters=False)
 
 
 def _load_state(state_file: Path) -> dict[str, dict[str, str]]:
@@ -148,10 +136,10 @@ def sync_user_configs(
         src = skel / ".config" / rel_name
         if not src.is_file():
             continue
-        skel_cp = _read_ini(src)
+        skel_cp = read_ini(src)
         dst = cfg / rel_name
-        user_cp = _read_ini(dst)
-        ini_dirty = False
+        user_cp = read_ini(dst)
+        updates: list[tuple[str, str, str | None]] = []
 
         for section, option in keys:
             if not skel_cp.has_option(section, option):
@@ -167,29 +155,17 @@ def sync_user_configs(
                 or (skel_val != prev_val and user_val == prev_val)
             )
             if should_apply and user_val != skel_val:
-                if not user_cp.has_section(section):
-                    user_cp.add_section(section)
-                user_cp.set(section, option, skel_val)
-                ini_dirty = True
+                updates.append((section, option, skel_val))
             managed_ini[state_key] = skel_val
 
-        if ini_dirty:
-            _write_ini(dst, user_cp)
+        if updates:
+            write_kde_entries(dst, updates)
             changed.append(f".config/{rel_name}")
 
     _save_state(state_file, state)
 
-    if reconfigure and ".config/kwinrc" in changed and shutil.which("qdbus6"):
-        try:
-            subprocess.run(
-                ["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-                timeout=8,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+    if reconfigure and ".config/kwinrc" in changed:
+        kwin_reconfigure()
 
     return changed
 

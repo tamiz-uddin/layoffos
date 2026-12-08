@@ -10,7 +10,7 @@ wallpaperplugin=org.layoffos.wallpaper
 Image=file:///usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg
 
 [Containments][1][Wallpaper][org.layoffos.wallpaper][General]
-EnableAnimations=true
+EnableAnimations=false
 Image=file:///usr/share/wallpapers/MacGoldenGate/contents/images_dark/4480x3088.jpg
 ShowPaperPlane=true
 

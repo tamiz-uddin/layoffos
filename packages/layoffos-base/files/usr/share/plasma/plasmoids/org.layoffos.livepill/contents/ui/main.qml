@@ -84,8 +84,11 @@ PlasmoidItem {
     Component.onCompleted: refreshStatus()
     onExpandedChanged: if (expanded) refreshStatus()
 
+    // Each refresh starts a process, so poll slowly. The pill refreshes at
+    // once after its own actions and when opened; changes made elsewhere
+    // (Modes app, update check) show within this interval.
     Timer {
-        interval: 3000
+        interval: 30000
         running: true
         repeat: true
         onTriggered: root.refreshStatus()

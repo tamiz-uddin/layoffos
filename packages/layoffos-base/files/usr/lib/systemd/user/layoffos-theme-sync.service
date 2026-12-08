@@ -4,4 +4,8 @@ After=graphical-session.target
 
 [Service]
 Type=oneshot
+# Debounce: KDE often writes kdeglobals several times in a row. Triggers that
+# arrive during this pause join the same start, so a burst means one sync.
+ExecStartPre=/usr/bin/sleep 1
 ExecStart=/usr/bin/layoffos-theme-sync
+Nice=5

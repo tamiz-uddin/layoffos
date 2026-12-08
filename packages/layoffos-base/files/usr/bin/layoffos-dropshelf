@@ -104,9 +104,8 @@ def ensure_kwin_rule(cfg_dir: Path | None = None, *, reconfigure: bool = True) -
     ):
         cp.set(rule_id, k, v)
 
-    rules_path.parent.mkdir(parents=True, exist_ok=True)
-    with rules_path.open("w", encoding="utf-8") as fh:
-        cp.write(fh, space_around_delimiters=False)
+    from kconfig_io import atomic_write_ini
+    atomic_write_ini(rules_path, cp)
 
     if reconfigure:
         try:

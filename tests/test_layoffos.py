@@ -98,6 +98,103 @@ class TestThemeSyncAndBranding(unittest.TestCase):
             kw.read(cfg / "kwinrc", encoding="utf-8")
             self.assertEqual(kw.get("org.kde.kdecoration2", "theme"), "__aurorae__svg__MacGoldenGateLiquidKde-Dark")
 
+    def test_theme_sync_second_run_changes_nothing(self) -> None:
+        """theme-sync runs on every kdeglobals write: once in sync, a run must
+        not rewrite files, set gsettings or reload KWin."""
+        theme_sync = _load_script("layoffos_theme_sync_mod2", BIN_DIR / "layoffos-theme-sync")
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config"
+            rt = Path(tmp) / "runtime"
+            cfg.mkdir()
+            (cfg / "kdeglobals").write_text("[General]\nColorScheme=MacTahoeLiquidKdeDark\n", encoding="utf-8")
+            env = {"XDG_CONFIG_HOME": str(cfg), "XDG_RUNTIME_DIR": str(rt)}
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(theme_sync, "_run"),
+                mock.patch.object(theme_sync.shutil, "which", return_value=None),
+            ):
+                theme_sync.main()
+            mtimes = {p: p.stat().st_mtime_ns for p in cfg.rglob("*") if p.is_file()}
+
+            def fake_which(name: str):
+                return "/usr/bin/gsettings" if name == "gsettings" else None
+
+            def fake_run(cmd, timeout=8):
+                if cmd[:2] == ["gsettings", "get"]:
+                    return {
+                        "color-scheme": "'prefer-dark'\n",
+                        "gtk-theme": f"'{theme_sync.GTK_THEME}'\n",
+                        "icon-theme": f"'{theme_sync.ICON_THEME}'\n",
+                        "cursor-theme": f"'{theme_sync.CURSOR_THEME}'\n",
+                    }[cmd[3]]
+                return ""
+
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(theme_sync, "_run", side_effect=fake_run) as run,
+                mock.patch.object(theme_sync.shutil, "which", side_effect=fake_which),
+                mock.patch.object(theme_sync, "kwin_reconfigure") as reconf,
+            ):
+                theme_sync.main()
+            self.assertEqual({p: p.stat().st_mtime_ns for p in cfg.rglob("*") if p.is_file()}, mtimes)
+            self.assertFalse([c for c in run.call_args_list if c.args[0][:2] == ["gsettings", "set"]])
+            reconf.assert_not_called()
+
+    def test_wallpaper_sync_only_when_needed(self) -> None:
+        theme_sync = _load_script("layoffos_theme_sync_mod3", BIN_DIR / "layoffos-theme-sync")
+        wp = f"file://{theme_sync.WALLPAPER}"
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp)
+            rc = cfg / "plasma-org.kde.plasma.desktop-appletsrc"
+            rc.write_text(
+                "[Containments][1]\nwallpaperplugin=org.layoffos.wallpaper\n\n"
+                f"[Containments][1][Wallpaper][org.layoffos.wallpaper][General]\nImage={wp}\n\n"
+                "[Containments][2]\nplugin=org.kde.panel\n",
+                encoding="utf-8",
+            )
+            self.assertFalse(theme_sync._wallpaper_needs_sync(cfg, wp))
+            rc.write_text(rc.read_text(encoding="utf-8").replace(wp, "file:///old/MacGoldenGate/1.jpg"), encoding="utf-8")
+            self.assertTrue(theme_sync._wallpaper_needs_sync(cfg, wp))
+            rc.write_text(rc.read_text(encoding="utf-8").replace("file:///old/MacGoldenGate/1.jpg", "file:///home/me/cat.jpg"), encoding="utf-8")
+            self.assertFalse(theme_sync._wallpaper_needs_sync(cfg, wp))  # custom wallpaper is kept
+
+    def test_kconfig_io_writes_safely(self) -> None:
+        import kconfig_io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kwinrc"
+            path.write_text("[Plugins]\nblurEnabled=false\nold=1\n", encoding="utf-8")
+
+            # Without kwriteconfig6: atomic rewrite keeps other keys, deletes on None.
+            with mock.patch.object(kconfig_io.shutil, "which", return_value=None):
+                kconfig_io.write_kde_entries(path, [("Plugins", "liquidglassEnabled", "true"), ("Plugins", "old", None)])
+            cp = kconfig_io.read_ini(path)
+            self.assertEqual(cp.get("Plugins", "blurEnabled"), "false")
+            self.assertEqual(cp.get("Plugins", "liquidglassEnabled"), "true")
+            self.assertFalse(cp.has_option("Plugins", "old"))
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["kwinrc"])  # no temp files left
+
+            # With kwriteconfig6: nested groups map to repeated --group.
+            with (
+                mock.patch.object(kconfig_io.shutil, "which", return_value="/usr/bin/kwriteconfig6"),
+                mock.patch.object(kconfig_io.subprocess, "run", return_value=mock.Mock(returncode=0)) as run,
+            ):
+                kconfig_io.write_kde_entries(path, [("Greeter][Wallpaper", "Image", "/a.jpg")])
+            self.assertEqual(
+                run.call_args.args[0],
+                ["kwriteconfig6", "--file", str(path), "--group", "Greeter", "--group", "Wallpaper", "--key", "Image", "/a.jpg"],
+            )
+
+            # A deferred KWin reload only creates the flag file.
+            flag = Path(tmp) / "reconfigure"
+            with (
+                mock.patch.dict(os.environ, {"LAYOFFOS_DEFER_KWIN_RECONFIGURE": str(flag)}),
+                mock.patch.object(kconfig_io.subprocess, "run") as run,
+            ):
+                kconfig_io.kwin_reconfigure()
+            self.assertTrue(flag.exists())
+            run.assert_not_called()
+
     def test_apply_branding_keeps_only_one_dark_theme(self) -> None:
         mod = _load_script("apply_branding_mod", LIB_DIR / "apply-branding")
         with tempfile.TemporaryDirectory() as tmp:
@@ -261,6 +358,20 @@ class TestThemeSyncAndBranding(unittest.TestCase):
             self.assertEqual(kw2.get("Compositing", "LatencyPolicy"), "High")
             self.assertEqual(kw2.get("Effect-scale", "Duration"), "250")  # user override preserved!
             self.assertIn("--ozone-platform-hint=auto", (cfg / "chrome-flags.conf").read_text(encoding="utf-8"))
+
+    def test_sync_user_configs_manages_keys_present_in_skel(self) -> None:
+        """Every managed kwinrc key must exist in the shipped skel kwinrc,
+        otherwise it silently never reaches existing users."""
+        sync_mod = _load_script("sync_user_configs_mod2", LIB_DIR / "sync-user-configs")
+        skel = ROOT / "packages" / "layoffos-base" / "files" / "etc" / "skel" / ".config"
+        for rel_name, keys in sync_mod.MANAGED_INI.items():
+            if rel_name == "kscreenlockerrc":
+                continue  # not shipped in skel; written by theme-sync
+            cp = configparser.ConfigParser(interpolation=None, strict=False)
+            cp.optionxform = str
+            cp.read(skel / rel_name, encoding="utf-8")
+            for section, option in keys:
+                self.assertTrue(cp.has_option(section, option), f"{rel_name} [{section}] {option} missing from skel")
 
 
 class TestAppsAndPillStatus(unittest.TestCase):

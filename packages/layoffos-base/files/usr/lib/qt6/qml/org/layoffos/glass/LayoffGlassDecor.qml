@@ -97,7 +97,8 @@ Item {
 
             SequentialAnimation on opacity {
                 loops: Animation.Infinite
-                running: decor.visible
+                // Stop with the rest of the UI when the locked screen goes idle.
+                running: decor.visible && decor.uiVisible
                 NumberAnimation { to: 0.85; duration: star.modelData.d * 0.45; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 0.18; duration: star.modelData.d * 0.55; easing.type: Easing.InOutSine }
             }

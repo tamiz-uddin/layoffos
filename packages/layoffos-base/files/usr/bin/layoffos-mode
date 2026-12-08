@@ -5,6 +5,7 @@ set -u
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/layoffos"
 MODE_FILE="$STATE_DIR/mode"
 NC_PREV_FILE="$STATE_DIR/nightcolor-prev"
+NC_TEMP_PREV_FILE="$STATE_DIR/nightcolor-temp-prev"
 mkdir -p "$STATE_DIR"
 
 if [ "${1:-}" = "--status" ]; then
@@ -42,6 +43,10 @@ save_nightcolor_prev() {
     if [ ! -f "$NC_PREV_FILE" ]; then
         kreadconfig6 --file kwinrc --group NightColor --key Active --default true > "$NC_PREV_FILE" 2>/dev/null || echo "true" > "$NC_PREV_FILE"
     fi
+    # Chill also changes the temperature; keep the user's value to restore.
+    if [ ! -f "$NC_TEMP_PREV_FILE" ]; then
+        kreadconfig6 --file kwinrc --group NightColor --key NightTemperature > "$NC_TEMP_PREV_FILE" 2>/dev/null || : > "$NC_TEMP_PREV_FILE"
+    fi
 }
 
 restore_nightcolor_prev() {
@@ -51,6 +56,17 @@ restore_nightcolor_prev() {
         [ "$prev" = "false" ] || prev="true"
         kwriteconfig6 --file kwinrc --group NightColor --key Active "$prev"
         rm -f "$NC_PREV_FILE"
+    fi
+    if [ -f "$NC_TEMP_PREV_FILE" ]; then
+        local temp
+        temp="$(tr -cd '0-9' < "$NC_TEMP_PREV_FILE")"
+        if [ -n "$temp" ]; then
+            kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature "$temp"
+        else
+            # The key was unset before: remove it so KWin uses its default again.
+            kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature --delete
+        fi
+        rm -f "$NC_TEMP_PREV_FILE"
     fi
 }
 

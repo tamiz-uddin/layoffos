@@ -12,6 +12,7 @@ for _ in $(seq 1 30); do
 done
 
 FORCE=0
+CHANGED=0
 if [ "${1:-}" = "--force" ]; then
     FORCE=1
 fi
@@ -33,6 +34,10 @@ if [ "$FORCE" -eq 1 ]; then
     ' >/dev/null 2>&1 || true
     HAS_TOP=0
     HAS_BOTTOM=0
+fi
+
+if [ "${HAS_TOP:-0}" = "0" ] || [ "${HAS_BOTTOM:-0}" = "0" ]; then
+    CHANGED=1
 fi
 
 if [ "${HAS_TOP:-0}" = "0" ]; then
@@ -182,46 +187,74 @@ if [ "${HAS_BOTTOM:-0}" = "0" ]; then
     ' >/dev/null 2>&1 || true
 fi
 
-# Always enforce accurate top-bar & bottom-dock geometry, opacity, and dynamic plasmashellrc IDs
-PANEL_IDS="$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+# Always enforce top-bar & bottom-dock geometry, opacity and plasmashellrc
+# entries, but only touch what differs: this runs at every login and after
+# theme changes, and every change makes Plasma relayout the panel.
+PANEL_STATE="$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
     var ps = panels();
     var out = [];
+    var changed = 0;
+    function set(p, key, value) {
+        if (p[key] !== value) { p[key] = value; changed = 1; }
+    }
     for (var i = 0; i < ps.length; i++) {
         if (ps[i].location === "top") {
-            ps[i].lengthMode = "fill";
-            ps[i].floating = false;
-            ps[i].opacity = "translucent";
-            ps[i].height = 30;
-            ps[i].hiding = "none";
+            set(ps[i], "lengthMode", "fill");
+            set(ps[i], "floating", false);
+            set(ps[i], "opacity", "translucent");
+            set(ps[i], "height", 30);
+            set(ps[i], "hiding", "none");
             out.push("top:" + ps[i].id);
         } else if (ps[i].location === "bottom") {
-            ps[i].alignment = "center";
-            ps[i].lengthMode = "fit";
-            ps[i].floating = true;
-            ps[i].opacity = "translucent";
-            ps[i].hiding = "none";
-            ps[i].height = 68;
+            set(ps[i], "alignment", "center");
+            set(ps[i], "lengthMode", "fit");
+            set(ps[i], "floating", true);
+            set(ps[i], "opacity", "translucent");
+            set(ps[i], "hiding", "none");
+            set(ps[i], "height", 68);
             out.push("bottom:" + ps[i].id);
         }
     }
-    print(out.join(" "));
+    print(changed + " " + out.join(" "));
 ' 2>/dev/null || true)"
+
+read -r JS_CHANGED PANEL_IDS <<<"${PANEL_STATE:-0}"
+[ "${JS_CHANGED:-0}" = "1" ] && CHANGED=1
+
+# Write one plasmashellrc key only when its value differs.
+set_view_key() {
+    local pid="$1" key="$2" value="$3" cur
+    cur="$(kreadconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key "$key" 2>/dev/null || true)"
+    if [ "$cur" != "$value" ]; then
+        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key "$key" "$value" || true
+        CHANGED=1
+    fi
+}
 
 for entry in $PANEL_IDS; do
     loc="${entry%%:*}"
     pid="${entry#*:}"
     [ -z "$pid" ] && continue
     if [ "$loc" = "top" ]; then
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key floating 0 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key floatingApplets 1 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelOpacity 2 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelVisibility 0 || true
+        set_view_key "$pid" floating 0
+        set_view_key "$pid" floatingApplets 1
+        set_view_key "$pid" panelOpacity 2
+        set_view_key "$pid" panelVisibility 0
     elif [ "$loc" = "bottom" ]; then
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key floating 1 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelLengthMode 1 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelOpacity 2 || true
-        kwriteconfig6 --file plasmashellrc --group PlasmaViews --group "Panel $pid" --key panelVisibility 0 || true
+        set_view_key "$pid" floating 1
+        set_view_key "$pid" panelLengthMode 1
+        set_view_key "$pid" panelOpacity 2
+        set_view_key "$pid" panelVisibility 0
     fi
 done
 
-qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+# KWin reloads every effect on reconfigure, which shows as a stutter: only
+# ask when a panel changed. The login script collects these requests
+# (LAYOFFOS_DEFER_KWIN_RECONFIGURE) and reloads KWin once.
+if [ "$CHANGED" = "1" ]; then
+    if [ -n "${LAYOFFOS_DEFER_KWIN_RECONFIGURE:-}" ]; then
+        : >"$LAYOFFOS_DEFER_KWIN_RECONFIGURE"
+    else
+        qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+    fi
+fi

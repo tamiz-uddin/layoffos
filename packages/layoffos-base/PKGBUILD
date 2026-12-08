@@ -46,6 +46,8 @@ install=layoffos-base.install
 
 package() {
   cp -r --no-preserve=ownership,mode "$startdir/files/." "$pkgdir/"
+  # Bytecode from running the tests locally is not part of the package.
+  find "$pkgdir" -name __pycache__ -type d -prune -exec rm -rf {} +
 
   # git only tracks the executable bit; set modes explicitly.
   find "$pkgdir" -type d -exec chmod 755 {} +
