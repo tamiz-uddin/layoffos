@@ -8,20 +8,11 @@ name: Publish Layoff OS package repository
 #   LAYOFFOS_GPG_KEY_ID       its full 40-character fingerprint
 # The key must not have a passphrase; use a dedicated signing key for this.
 
-# Automatically validates and publishes whenever package sources, AUR definitions,
-# or repo packaging scripts are pushed to main, and can also be run manually
-# via workflow_dispatch (e.g., `gh workflow run publish-repo.yml`).
-# Note: AUR packages in `aur/*` are rebuilt only when their PKGBUILD pkgver/pkgrel changes.
+# Manual only: run it from the Actions tab or with `gh workflow run publish-repo.yml`.
+# Pushing to main does not publish anything.
+# Note: AUR packages in `aur/*` are rebuilt only when their PKGBUILD pkgver/pkgrel
+# changes (macos-golden-gate-kde also when Arch moves to a new KWin feature release).
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'packages/**'
-      - 'aur/**'
-      - 'scripts/build-packages.sh'
-      - 'scripts/publish-repo.sh'
-      - 'tests/**'
   workflow_dispatch:
 
 permissions:
