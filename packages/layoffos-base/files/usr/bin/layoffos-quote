@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Print one Layoff OS one-liner. New fish terminals call it (fish_greeting).
+# Quiet unless the humour level is full (/etc/layoffos/layoffos.conf,
+# [Personality] Humour); --force prints one anyway.
+set -u
+
+if [ "${1:-}" != "--force" ]; then
+    if [ -e /var/lib/layoffos/humour-off ] || [ -e /var/lib/layoffos/humour-light ]; then
+        exit 0
+    fi
+fi
+
+mapfile -t lines < <(grep -vE '^[[:space:]]*(#|$)' /usr/share/layoffos/quotes.txt 2>/dev/null)
+[ "${#lines[@]}" -gt 0 ] || exit 0
+line=${lines[RANDOM % ${#lines[@]}]}
+
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    printf '\033[3;38;2;242;196;141m%s\033[0m\n' "$line"
+else
+    printf '%s\n' "$line"
+fi

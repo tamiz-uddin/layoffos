@@ -140,6 +140,9 @@ gptfdisk
 
 # --- Installer + Golden Gate Liquid Glass theming (local layoffos repo) ---
 calamares
+# Calamares unpackfs copies the live system with rsync; without it the
+# install fails with "rsync failed with error code 127".
+rsync
 macos-golden-gate-kde
 layoffos-base
 yay-bin

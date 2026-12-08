@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import sys
 from pathlib import Path
 
 OS_RELEASE = """\
@@ -161,11 +162,97 @@ def hide_extra_icon_themes() -> None:
         idx.write_text(txt, encoding="utf-8")
 
 
+SHELL_DIR = Path("/usr/share/plasma/shells/org.kde.plasma.desktop/contents")
+PATCH_MARK = "// Layoff OS: patched by /usr/lib/layoffos/apply-branding"
+
+LOCK_DECOR = """        // Layoff OS glass card, one-liners and easter eggs (org.layoffos.glass).
+        LayoffGlassDecor {
+            id: layoffDecor
+            anchors.fill: parent
+            where: "lock"
+            uiVisible: lockScreenRoot.uiVisible
+            authCenterY: mainStack.y + mainStack.height * 0.5
+            clockBottomY: clock.y + clock.height
+            clockVisible: clock.visible
+        }
+
+"""
+
+FAIL_STOCK = 'const msg = i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Unlocking failed");'
+CAPS_STOCK = 'parts.push(i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Caps Lock is on"));'
+DECOR_ANCHOR = "        DropShadow {\n            id: clockShadow"
+
+
+def _add_import(text: str, module: str) -> str | None:
+    imports = list(re.finditer(r"^import .*$", text, flags=re.M))
+    if not imports:
+        return None
+    end = imports[-1].end()
+    return text[:end] + f"\nimport {module}" + text[end:]
+
+
+def patch_lock_screen_text(text: str) -> str | None:
+    """Plasma's lock screen with the Layoff OS layer, or None if it cannot be placed.
+
+    Plasma 6 loads the lock screen from its shell package only, so a global
+    theme cannot change it. The patch adds a decorative layer and wraps two
+    messages; Plasma's own unlocking code stays as it is. When Plasma changes
+    and an anchor is gone, nothing is patched and Plasma's screen is kept.
+    """
+    if PATCH_MARK in text:
+        return text
+    if FAIL_STOCK not in text or CAPS_STOCK not in text or text.count(DECOR_ANCHOR) != 1:
+        return None
+    out = _add_import(text, "org.layoffos.glass")
+    if out is None:
+        return None
+    out = out.replace(FAIL_STOCK, FAIL_STOCK.replace("const msg = i18ndc(", "const msg = layoffDecor.failMessage(i18ndc(").replace(");", "));"))
+    out = out.replace(CAPS_STOCK, CAPS_STOCK.replace("parts.push(i18ndc(", "parts.push(layoffDecor.capsLockMessage(i18ndc(").replace("));", ")));"))
+    out = out.replace(DECOR_ANCHOR, LOCK_DECOR + DECOR_ANCHOR)
+    return PATCH_MARK + "\n" + out
+
+
+def patch_logout_text(text: str) -> str | None:
+    """Plasma's logout screen with a Layoff OS line above the buttons."""
+    if PATCH_MARK in text:
+        return text
+    body = text.rstrip()
+    if not body.endswith("}"):
+        return None
+    out = _add_import(body[:-1], "org.layoffos.glass")
+    if out is None:
+        return None
+    return PATCH_MARK + "\n" + out + "\n    LayoffLogoutLine {}\n}\n"
+
+
+def patch_plasma_screens(shell_dir: Path = SHELL_DIR) -> None:
+    for rel, patcher in (("lockscreen/LockScreenUi.qml", patch_lock_screen_text),
+                         ("logout/Logout.qml", patch_logout_text)):
+        path = shell_dir / rel
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new = patcher(text)
+        if new is None:
+            print(f"apply-branding: {path} changed upstream; keeping Plasma's own screen", file=sys.stderr)
+            continue
+        if new != text:
+            tmp = path.with_name(f".{path.name}.layoffos")
+            try:
+                tmp.write_text(new, encoding="utf-8")
+                tmp.chmod(0o644)
+                tmp.replace(path)
+            except OSError as exc:
+                print(f"apply-branding: could not patch {path}: {exc}", file=sys.stderr)
+
+
 def main() -> None:
     write_os_release()
     remove_clutter()
     replace_global_themes()
     hide_extra_icon_themes()
+    patch_plasma_screens()
 
 
 if __name__ == "__main__":

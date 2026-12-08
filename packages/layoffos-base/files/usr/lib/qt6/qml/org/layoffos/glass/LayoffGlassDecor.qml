@@ -1,62 +1,112 @@
 /*
-    Layoff OS — Shared Golden Gate Liquid Glass & Funny UI layer for Lockscreen & SDDM.
+    Layoff OS — shared Golden Gate Liquid Glass layer for the lock screen and
+    the SDDM login screen: night sky, glass card, rotating one-liners and a few
+    easter eggs. It sits behind Plasma's own password field and buttons and
+    never handles a password itself.
+
+    Jokes come from Jokes.js; LayoffEnv says how much humour the system wants
+    and whether the Lite profile is on (then nothing decorative moves).
 */
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "Jokes.js" as Jokes
 
 Item {
     id: decor
 
-    property string badgeText: "LAYOFF OS · OUT OF OFFICE"
-    property string idleHintText: "Move mouse or press any key · 0 meetings today"
+    // "lock" or "login".
+    property alias systemFolder: settings.systemFolder
+    property string where: "lock"
+    property string badgeText: Jokes.badge(settings.humour, where, seed)
+    property string idleHintText: Jokes.idleHint(settings.humour, where)
+    // Login screen: the selected user's display name, for the greeting.
+    property string greetingName: ""
     property bool uiVisible: true
     property real authCenterY: height * 0.5
     property real clockBottomY: height * 0.25
     property bool clockVisible: true
+
     property int quipIndex: 0
-    property int failIndex: 0
+    property var quipPool: []
+    property int failCount: 0
+    property string toast: ""
+    property int badgeClicks: 0
+    property int seed: Math.floor(Math.random() * 1000)
 
-    readonly property var quips: [
-        "Severance package includes unlimited Arch updates.",
-        "0 Slack pings waiting. Probably.",
-        "Gone to touch grass. Kernel holding the fort.",
-        "HR called. Just kidding — enter password to unlock.",
-        "Golden Gate Dark: brighter future, darker glass.",
-        "Your GPU is silently judging your open Chrome tabs.",
-        "No standup at 9 AM. Sleep well, systemd.",
-        "Productivity mode: admiring Liquid Glass in silence.",
-        "System secured with Liquid Glass and mild sarcasm."
-    ]
+    readonly property bool fun: settings.ready && settings.humour !== "off"
+    readonly property bool animate: !settings.lite
 
-    readonly property var failMessages: [
-        "Nope! Even HR knows that's not your password.",
-        "401 Unauthorized: Coffee level critically low.",
-        "Nice try, recruiter. Check your typing.",
-        "Access denied. Did Caps Lock stage a coup?",
-        "Still wrong. Take a breath and blame Monday."
-    ]
+    LayoffEnv {
+        id: settings
+        readUserState: decor.where === "lock"
+        onReadyChanged: {
+            decor.refreshQuips();
+            decor.greet();
+        }
+        onHumourChanged: decor.refreshQuips()
+    }
 
-    function nextFailMessage(): string {
-        const msg = failMessages[failIndex % failMessages.length];
-        failIndex = (failIndex + 1) % failMessages.length;
-        return msg;
+    function refreshQuips(): void {
+        quipPool = Jokes.quips(settings.humour, new Date(), settings.daysSinceInstall);
+        if (quipPool.length > 0)
+            quipIndex = (seed + quipIndex) % quipPool.length;
     }
 
     function nextQuip(): void {
-        quipIndex = (quipIndex + 1) % quips.length;
+        refreshQuips();
+        if (quipPool.length > 0)
+            quipIndex = (quipIndex + 1) % quipPool.length;
     }
 
-    Component.onCompleted: {
-        quipIndex = Math.floor(Math.random() * quips.length);
-        failIndex = Math.floor(Math.random() * failMessages.length);
+    readonly property string currentLine: {
+        if (!fun)
+            return "";
+        if (toast !== "")
+            return toast;
+        return quipPool.length > 0 ? quipPool[quipIndex % quipPool.length] : "";
+    }
+
+    // Called by the lock screen when unlocking fails; returns the text to show.
+    function failMessage(stock: string): string {
+        failCount++;
+        if (settings.humour === "full" && animate)
+            shake.restart();
+        return Jokes.failMessage(settings.humour, failCount, stock);
+    }
+
+    function capsLockMessage(stock: string): string {
+        return Jokes.capsLock(settings.humour, stock);
+    }
+
+    function showToast(text: string): void {
+        toast = text;
+        toastTimer.restart();
+    }
+
+    // Login screen: greet the selected user once the settings are known.
+    function greet(): void {
+        if (where !== "login" || !settings.ready)
+            return;
+        const hello = Jokes.greeting(settings.humour, greetingName, settings.daysSinceInstall, new Date());
+        if (hello !== "")
+            showToast(hello);
+    }
+
+    Component.onCompleted: refreshQuips()
+    onGreetingNameChanged: greet()
+
+    Timer {
+        id: toastTimer
+        interval: 6000
+        onTriggered: decor.toast = ""
     }
 
     Timer {
         interval: 9000
-        running: decor.visible && decor.uiVisible
+        running: decor.visible && decor.uiVisible && decor.fun
         repeat: true
-        onTriggered: decor.nextQuip()
+        onTriggered: if (decor.toast === "") decor.nextQuip()
     }
 
     // Subtle dark gradient scrim so Liquid Glass contrast stays crisp
@@ -93,14 +143,99 @@ Item {
             height: star.modelData.s
             radius: width * 0.5
             color: (star.modelData.s > 2) ? "#f2c48d" : "#eef1f8"
-            opacity: 0.25
+            opacity: 0.4
 
             SequentialAnimation on opacity {
                 loops: Animation.Infinite
-                // Stop with the rest of the UI when the locked screen goes idle.
-                running: decor.visible && decor.uiVisible
+                // Stop with the rest of the UI when the locked screen goes idle, and in Lite.
+                running: decor.visible && decor.uiVisible && decor.animate
                 NumberAnimation { to: 0.85; duration: star.modelData.d * 0.45; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 0.18; duration: star.modelData.d * 0.55; easing.type: Easing.InOutSine }
+            }
+        }
+    }
+
+    // Idle easter egg: a paper plane towing a pink slip crosses the sky now and
+    // then while the screen sits locked. Full humour only, never in Lite, and
+    // it gives up after ten minutes (the display is off by then anyway).
+    Item {
+        id: plane
+        width: 64
+        height: 22
+        visible: false
+        z: 1
+
+        property int flights: 0
+
+        Rectangle {
+            id: slip
+            x: -30
+            y: 8
+            width: 22
+            height: 13
+            radius: 2
+            rotation: -6
+            color: "#f4a7b9"
+            opacity: 0.85
+            Rectangle { x: 4; y: 4; width: 14; height: 1; color: "#b86a7c" }
+            Rectangle { x: 4; y: 7; width: 10; height: 1; color: "#b86a7c" }
+        }
+        Rectangle { x: -8; y: 13; width: 9; height: 1; color: "#80f4a7b9" }
+
+        Canvas {
+            id: planeShape
+            anchors.fill: parent
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                ctx.fillStyle = "#f1ece4";
+                ctx.beginPath();
+                ctx.moveTo(0, 11); ctx.lineTo(64, 2); ctx.lineTo(18, 14); ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = "#c9c1b4";
+                ctx.beginPath();
+                ctx.moveTo(18, 14); ctx.lineTo(64, 2); ctx.lineTo(24, 21); ctx.closePath();
+                ctx.fill();
+            }
+        }
+
+        SequentialAnimation {
+            id: flight
+            ScriptAction {
+                script: {
+                    plane.y = decor.height * (0.08 + Math.random() * 0.14);
+                    plane.visible = true;
+                }
+            }
+            ParallelAnimation {
+                NumberAnimation { target: plane; property: "x"; from: -90; to: decor.width + 40; duration: 9000; easing.type: Easing.InOutSine }
+                SequentialAnimation {
+                    NumberAnimation { target: plane; property: "rotation"; from: -4; to: 3; duration: 4500; easing.type: Easing.InOutSine }
+                    NumberAnimation { target: plane; property: "rotation"; from: 3; to: -4; duration: 4500; easing.type: Easing.InOutSine }
+                }
+            }
+            ScriptAction { script: plane.visible = false }
+        }
+
+        Timer {
+            id: flightTimer
+            interval: plane.flights === 0 ? 20000 : 45000
+            repeat: true
+            running: decor.where === "lock" && !decor.uiVisible && settings.motion && plane.flights < 12
+            onTriggered: {
+                plane.flights++;
+                flight.restart();
+            }
+        }
+
+        Connections {
+            target: decor
+            function onUiVisibleChanged() {
+                if (decor.uiVisible) {
+                    flight.stop();
+                    plane.visible = false;
+                    plane.flights = 0;
+                }
             }
         }
     }
@@ -122,7 +257,7 @@ Item {
 
         SequentialAnimation on scale {
             loops: Animation.Infinite
-            running: decor.visible && decor.uiVisible
+            running: decor.visible && decor.uiVisible && decor.animate
             NumberAnimation { from: 0.96; to: 1.05; duration: 4200; easing.type: Easing.InOutSine }
             NumberAnimation { from: 1.05; to: 0.96; duration: 4200; easing.type: Easing.InOutSine }
         }
@@ -176,12 +311,23 @@ Item {
         opacity: decor.uiVisible ? 1.0 : 0.0
         visible: opacity > 0.01
         scale: decor.uiVisible ? 1.0 : 0.96
+        transform: Translate { id: shakeShift }
 
         Behavior on opacity {
             NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
         }
         Behavior on scale {
             NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+        }
+
+        // Wrong password: the card shakes its head.
+        SequentialAnimation {
+            id: shake
+            NumberAnimation { target: shakeShift; property: "x"; to: -12; duration: 50 }
+            NumberAnimation { target: shakeShift; property: "x"; to: 10; duration: 70 }
+            NumberAnimation { target: shakeShift; property: "x"; to: -7; duration: 70 }
+            NumberAnimation { target: shakeShift; property: "x"; to: 4; duration: 60 }
+            NumberAnimation { target: shakeShift; property: "x"; to: 0; duration: 50 }
         }
 
         gradient: Gradient {
@@ -206,7 +352,7 @@ Item {
             color: "#40ffffff"
         }
 
-        // Top status pill inside the card
+        // Top status pill inside the card. Five clicks: confetti.
         Rectangle {
             id: statusChip
             anchors {
@@ -214,6 +360,7 @@ Item {
                 topMargin: 16
                 horizontalCenter: parent.horizontalCenter
             }
+            visible: decor.fun && decor.badgeText !== ""
             width: chipRow.implicitWidth + 24
             height: 26
             radius: 13
@@ -235,7 +382,7 @@ Item {
 
                     SequentialAnimation on opacity {
                         loops: Animation.Infinite
-                        running: decor.visible && decor.uiVisible
+                        running: decor.visible && decor.uiVisible && decor.animate
                         NumberAnimation { to: 0.45; duration: 1400; easing.type: Easing.InOutSine }
                         NumberAnimation { to: 1.0; duration: 1400; easing.type: Easing.InOutSine }
                     }
@@ -250,9 +397,29 @@ Item {
                     font.letterSpacing: 1.1
                 }
             }
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: settings.humour === "full"
+                onClicked: {
+                    decor.badgeClicks++;
+                    badgeClickReset.restart();
+                    if (decor.badgeClicks >= 5) {
+                        decor.badgeClicks = 0;
+                        decor.showToast(Jokes.confettiLine());
+                        if (decor.animate)
+                            confetti.burst();
+                    }
+                }
+            }
+            Timer {
+                id: badgeClickReset
+                interval: 2500
+                onTriggered: decor.badgeClicks = 0
+            }
         }
 
-        // Bottom funny quip inside the glass card (click to cycle!)
+        // Bottom one-liner inside the glass card (click to cycle)
         Item {
             anchors {
                 left: parent.left
@@ -263,22 +430,83 @@ Item {
                 bottomMargin: 14
             }
             height: quipText.implicitHeight
+            visible: decor.currentLine !== ""
 
             Text {
                 id: quipText
                 anchors.fill: parent
-                text: decor.quips[decor.quipIndex]
+                text: decor.currentLine
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                color: "#b4b4c2"
+                color: decor.toast !== "" ? "#f2c48d" : "#b4b4c2"
                 font.pixelSize: 13
                 font.italic: true
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
 
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: decor.nextQuip()
+                onClicked: {
+                    decor.toast = "";
+                    decor.nextQuip();
+                }
+            }
+        }
+    }
+
+    // Confetti for the badge easter egg: 48 pieces, once, about three seconds.
+    Item {
+        id: confetti
+        anchors.fill: parent
+        z: 2
+        visible: false
+
+        function burst(): void {
+            visible = true;
+            for (let i = 0; i < pieces.count; i++)
+                pieces.itemAt(i).fall(); // qmllint disable missing-property
+            hideTimer.restart();
+        }
+
+        Timer {
+            id: hideTimer
+            interval: 3600
+            onTriggered: confetti.visible = false
+        }
+
+        Repeater {
+            id: pieces
+            model: 48
+            delegate: Rectangle {
+                id: piece
+                required property int index
+                readonly property var colours: ["#f2c48d", "#f4a7b9", "#5fd38d", "#8fb8ff", "#eef1f8", "#d8955f"]
+                width: 6 + (index % 3) * 2
+                height: 10 - (index % 3) * 2
+                radius: 1
+                color: colours[index % colours.length]
+                x: decor.width * 0.5
+                y: glassCard.y + 30
+
+                function fall(): void {
+                    const dx = (Math.random() - 0.5) * decor.width * 0.9;
+                    fallX.from = decor.width * 0.5 + (Math.random() - 0.5) * 60;
+                    fallX.to = fallX.from + dx;
+                    fallY.from = glassCard.y + 30;
+                    fallY.to = decor.height + 20;
+                    spin.from = Math.random() * 360;
+                    spin.to = spin.from + 360 + Math.random() * 540;
+                    fallAnim.restart();
+                }
+
+                ParallelAnimation {
+                    id: fallAnim
+                    NumberAnimation { id: fallX; target: piece; property: "x"; duration: 3200; easing.type: Easing.OutQuad }
+                    NumberAnimation { id: fallY; target: piece; property: "y"; duration: 3200; easing.type: Easing.InQuad }
+                    NumberAnimation { id: spin; target: piece; property: "rotation"; duration: 3200 }
+                }
             }
         }
     }

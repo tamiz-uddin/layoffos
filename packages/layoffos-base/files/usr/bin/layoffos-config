@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, "/usr/lib/layoffos")
@@ -23,11 +24,17 @@ def main(argv: list[str]) -> int:
         if os.geteuid() != 0:
             print("layoffos-config apply must run as root: sudo layoffos-config apply", file=sys.stderr)
             return 1
-        changed = sc.write_drop_ins(sc.load())
+        conf = sc.load()
+        changed = sc.write_drop_ins(conf)
         for rel in changed:
             print(f"updated /etc/{rel}")
         for note in sc.activate(changed):
             print(note)
+        if sc.write_humour_marker(conf):
+            print(f"humour: {conf.humour} (lock, login, splash and logout screens)")
+            # The boot splash is in the initramfs; apply-splash rebuilds it.
+            subprocess.run(["/usr/lib/layoffos/apply-splash"], check=False)
+            changed.append("humour")
         if not changed:
             print("nothing to change")
         return 0

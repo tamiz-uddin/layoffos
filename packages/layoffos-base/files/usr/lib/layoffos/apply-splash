@@ -19,6 +19,11 @@ if [ -f /etc/mkinitcpio.conf ] && ! grep -qE '^HOOKS=.*\bplymouth\b' /etc/mkinit
     sed -i -E 's/^HOOKS=\(base (udev|systemd) /HOOKS=(base \1 plymouth /' /etc/mkinitcpio.conf
 fi
 
+# Humour level from /etc/layoffos/layoffos.conf (the script cannot read files).
+HUMOUR=$(python3 -c 'import sys; sys.path.insert(0, "/usr/lib/layoffos"); import system_config; print(system_config.humour())' 2>/dev/null || echo full)
+case "$HUMOUR" in full|light|off) ;; *) HUMOUR=full ;; esac
+sed -i -E "s/^HUMOUR = \"[a-z]+\";/HUMOUR = \"$HUMOUR\";/" "$THEME_DIR/$THEME.script"
+
 plymouth-set-default-theme "$THEME"
 
 # During the ISO build (archiso drop-in present) customize_airootfs.sh

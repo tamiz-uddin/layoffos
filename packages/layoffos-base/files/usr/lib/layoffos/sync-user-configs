@@ -40,6 +40,10 @@ MANAGED_INI: dict[str, tuple[tuple[str, str], ...]] = {
     "baloofilerc": (
         ("Basic Settings", "Indexing-Enabled"),
     ),
+    "ksplashrc": (
+        ("KSplash", "Engine"),
+        ("KSplash", "Theme"),
+    ),
     "kscreenlockerrc": (
         ("Greeter", "WallpaperPlugin"),
         ("Greeter][Wallpaper][org.kde.image][General", "Image"),

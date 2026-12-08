@@ -9,6 +9,10 @@
 
 Plymouth.SetRefreshRate(50);
 
+# full, light or off: set by /usr/lib/layoffos/apply-splash from
+# /etc/layoffos/layoffos.conf ([Personality] Humour). Keep it on one line.
+HUMOUR = "full";
+
 # ------------------------------------------------------------------ geometry
 
 DW = 1920;  DH = 1080;
@@ -345,6 +349,41 @@ else
     JOKE_COUNT = 24;
   }
 
+# light: kind lines only. off: plain status, no jokes.
+if (HUMOUR == "off")
+  {
+    if (SUNSET) jokes[0] = "Shutting down...";
+    else jokes[0] = "Starting Layoff OS...";
+    JOKE_COUNT = 1;
+  }
+else if (HUMOUR == "light")
+  {
+    if (SUNSET)
+      {
+        jokes[0] = "Saving everything...";
+        jokes[1] = "See you soon...";
+        JOKE_COUNT = 2;
+      }
+    else
+      {
+        jokes[0] = "Starting Layoff OS...";
+        jokes[1] = "Getting things ready...";
+        jokes[2] = "Almost there...";
+        JOKE_COUNT = 3;
+      }
+  }
+
+# Rare lines: about one boot in forty opens with one of these, in gold.
+rare[0] = "Achievement unlocked: booted without a single meeting.";
+rare[1] = "Legend says this splash once had a stand-up. Nobody came.";
+rare[2] = "You found the rare boot message. Tell no one in HR.";
+rare[3] = "The bootloader asked for a raise. Request denied.";
+rare[4] = "Plot twist: the paper plane was the CEO all along.";
+RARE_COUNT = 5;
+joke.rare = "";
+if (HUMOUR == "full" && Math.Random() < 0.025)
+    joke.rare = rare[Math.Int(Math.Random() * (RARE_COUNT - 0.001))];
+
 FONT = "Inter " + Math.Int(19 * UI);
 SMALL_FONT = "Inter " + Math.Int(12 * UI);
 WATER_MID = (sy(HORIZON_Y) + WY + WH) / 2;
@@ -364,6 +403,13 @@ FADE_FRAMES = 18;
 fun start_joke()
   {
     joke.text = jokes[joke.index];
+    joke.gold = 0;
+    if (joke.rare != "")
+      {
+        joke.text = joke.rare;
+        joke.rare = "";
+        joke.gold = 1;
+      }
     joke.len = joke.text.Length();
     # Measure the whole line once so typing grows to the right from a fixed start
     joke.x = Math.Int(WX + WW / 2 - Image.Text(joke.text, 1, 1, 1, 1, FONT).GetWidth() / 2);
@@ -378,7 +424,10 @@ fun update_joke()
     if (n != joke.typed)
       {
         local.shown = joke.text.SubString(0, n);
-        joke.sprite.SetImage(Image.Text(shown, 1, 0.96, 0.93, 1, FONT));
+        if (joke.gold)
+            joke.sprite.SetImage(Image.Text(shown, 0.95, 0.77, 0.55, 1, FONT));
+        else
+            joke.sprite.SetImage(Image.Text(shown, 1, 0.96, 0.93, 1, FONT));
         joke.shadow.SetImage(Image.Text(shown, 0.05, 0.02, 0.12, 0.6, FONT));
         joke.sprite.SetPosition(joke.x, TEXT_Y, 20);
         joke.shadow.SetPosition(joke.x + 1, TEXT_Y + 2, 19);
@@ -393,7 +442,7 @@ fun update_joke()
     joke.frame++;
     if (op <= 0)
       {
-        joke.index = (joke.index + 1) % JOKE_COUNT;
+        if (!joke.gold) joke.index = (joke.index + 1) % JOKE_COUNT;
         start_joke();
       }
   }
@@ -430,6 +479,12 @@ fun update_hud(p)
     else if (p < 0.75) msg = "PTO balance: Unlimited  ·  Dress code: Pajamas";
     else if (p < 0.90) msg = "Productivity: 0%  ·  Vibes: 100%";
     else msg = "Freedom unlocked. Welcome home.";
+    # light and off: no status jokes under the bar.
+    if (HUMOUR != "full")
+      {
+        hud.sprite.SetOpacity(0);
+        return;
+      }
 
     if (msg != hud.last)
       {

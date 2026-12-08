@@ -196,6 +196,24 @@ Apple's SF fonts are not shipped. `60-layoffos-font-aliases.conf` (in `/usr/shar
 - Artwork is generated, not hand-drawn: edit and rerun `python3 scripts/splash/make-assets.py` (needs Pillow).
 - Preview without rebooting, in an **unprivileged** container (a `--privileged` one can reach the host's `/dev/dri` and `/dev/fb0`): install `plymouth gtk3 xorg-server-xvfb`, start `Xvfb :9`, then run `plymouthd --no-daemon --kernel-command-line="splash plymouth.graphical" --tty=$(tty)` under `script` with `DISPLAY=:9`, and `plymouth --show-splash`. Add `--mode=shutdown` to see the sunset.
 
+- The script's `HUMOUR = "full";` line is set by `apply-splash` from `/etc/layoffos/layoffos.conf`. About one boot in forty opens with a rare line in gold.
+
+### Lock, login, splash and logout screens
+
+The jokes for these screens live in one place, `org.layoffos.glass/Jokes.js` (under `/usr/lib/qt6/qml`), so the tone is the same everywhere.
+
+| Screen | What it adds |
+|---|---|
+| Lock screen | One-liners that follow the time and day (9 AM, Friday, late night), "Days without a meeting", a funnier wrong-password message with a shaking card, confetti after five clicks on the badge, and a paper plane that crosses the sky now and then while the screen is idle |
+| Login (SDDM) | A greeting with the user's first name and the days since installation, and a different office status on the badge at each visit |
+| Plasma splash | `splash/Splash.qml` in the global theme: one line per startup stage, a six-step progress bar, the logo hopping, a paper plane |
+| Logout | One line above Plasma's buttons |
+| Notifications, terminal | Battery-saver notifications get a line; new fish terminals print one from `/usr/share/layoffos/quotes.txt` (`layoffos-quote`) |
+
+Plasma 6 loads the lock and logout screens from its shell package only, so a global theme cannot change them. `apply-branding` patches Plasma's own `LockScreenUi.qml` and `Logout.qml` after every Plasma update (`layoffos-branding.hook`): it adds the decorative layer and wraps two messages, and leaves Plasma's unlocking code alone. If an update changes the places it patches, it keeps Plasma's own screen and prints a warning.
+
+`[Personality] Humour` in `/etc/layoffos/layoffos.conf` is `full`, `light` (a few kind lines, standard error messages, no easter eggs) or `off` (standard wording everywhere). `layoffos-config apply` publishes it as `/var/lib/layoffos/humour-light` or `humour-off` for the QML screens, and rebuilds the boot image for the splash. Animations also stop while the Lite profile is on. The day count uses the date of `/var/lib/layoffos/installed`, set by the installer.
+
 ---
 
 ## Build from source

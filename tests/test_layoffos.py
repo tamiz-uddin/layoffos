@@ -204,7 +204,7 @@ class TestThemeSyncAndBranding(unittest.TestCase):
                 "usr/share/plasma/look-and-feel/org.kde.breezedark.desktop",
                 "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.light",
                 "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/layouts",
-                "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/lockscreen",
+                "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/splash",
                 "usr/share/plasma/desktoptheme/default",
                 "usr/share/plasma/desktoptheme/breeze-light",
                 "usr/share/plasma/desktoptheme/breeze-dark",
@@ -237,7 +237,7 @@ class TestThemeSyncAndBranding(unittest.TestCase):
                 "LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark\nColorScheme=MacTahoeLiquidKdeDark\n",
                 encoding="utf-8",
             )
-            (root / "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/lockscreen/LockScreen.qml").write_text(
+            (root / "usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/splash/Splash.qml").write_text(
                 "import QtQuick\nItem {}\n",
                 encoding="utf-8",
             )
@@ -266,7 +266,7 @@ class TestThemeSyncAndBranding(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (root / "usr/share/themes").iterdir()), ["MacTahoeLiquidKde-Dark"])
             self.assertIn("Hidden=true", (root / "usr/share/icons/breeze/index.theme").read_text(encoding="utf-8"))
             self.assertTrue(
-                (root / "usr/share/plasma/look-and-feel/org.kde.breezedark.desktop/contents/lockscreen/LockScreen.qml").is_file()
+                (root / "usr/share/plasma/look-and-feel/org.kde.breezedark.desktop/contents/splash/Splash.qml").is_file()
             )
 
     def test_sync_user_configs_migrates_updates_and_preserves_custom(self) -> None:
@@ -946,6 +946,205 @@ class TestHardwareDrivers(unittest.TestCase):
         conf = yaml.safe_load((cal / "modules/shellprocess-drivers.conf").read_text())
         self.assertTrue(conf["dontChroot"])
         self.assertIn("--installer", conf["script"][0]["command"])
+
+
+
+GLASS_DIR = ROOT / "packages/layoffos-base/files/usr/lib/qt6/qml/org/layoffos/glass"
+
+
+def _jokes_engine():
+    """A QJSEngine with Jokes.js loaded, or None without PyQt6."""
+    try:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt6.QtQml import QJSEngine
+        from PyQt6.QtWidgets import QApplication
+    except ImportError:
+        return None
+    _jokes_engine.app = QApplication.instance() or QApplication([])  # keep a reference
+    engine = QJSEngine()
+    src = (GLASS_DIR / "Jokes.js").read_text(encoding="utf-8").replace(".pragma library", "", 1)
+    result = engine.evaluate(src, "Jokes.js")
+    assert not result.isError(), result.toString()
+    return engine
+
+
+class TestPersonality(unittest.TestCase):
+    def setUp(self) -> None:
+        self.js = _jokes_engine()
+        if self.js is None:
+            self.skipTest("PyQt6 is not installed")
+
+    def _eval(self, expr: str):
+        value = self.js.evaluate(expr)
+        self.assertFalse(value.isError(), value.toString())
+        return value.toVariant()
+
+    def test_off_and_light_keep_plasma_wording(self) -> None:
+        self.assertEqual(self._eval('quips("off", new Date(), 10)'), [])
+        self.assertEqual(self._eval('failMessage("off", 1, "Unlocking failed")'), "Unlocking failed")
+        self.assertEqual(self._eval('failMessage("light", 3, "Unlocking failed")'), "Unlocking failed")
+        self.assertEqual(self._eval('capsLock("light", "Caps Lock is on")'), "Caps Lock is on")
+        self.assertEqual(self._eval('badge("off", "lock", 1)'), "")
+        self.assertEqual(self._eval('greeting("off", "Alex Example", 5, new Date())'), "")
+        self.assertEqual(self._eval('logoutLine("off", 3)'), "")
+        self.assertEqual(self._eval('timeQuips("light", new Date(2026, 11, 4, 9, 30))'), [])
+
+    def test_full_jokes(self) -> None:
+        self.assertNotEqual(self._eval('failMessage("full", 1, "Unlocking failed")'), "Unlocking failed")
+        # Many failures in a row: the lines calm down.
+        self.assertIn("Take your time", self._eval('failMessage("full", 7, "x") + failMessage("full", 8, "x")'))
+        # Friday 4 December 2026, 9:30: the 9 AM and Friday lines.
+        friday = self._eval('timeQuips("full", new Date(2026, 11, 4, 9, 30))')
+        self.assertTrue(any("9 AM" in q for q in friday))
+        self.assertTrue(any("Friday" in q for q in friday))
+        self.assertIn("Days without a meeting: 12.", self._eval('quips("full", new Date(2026, 11, 2, 15, 0), 12)'))
+        # Greeting uses the first name only.
+        hello = self._eval('greeting("full", "Alex Example", 49, new Date(2026, 11, 8, 10, 0))')
+        self.assertIn("Alex", hello)
+        self.assertNotIn("Example", hello)
+        self.assertTrue(self._eval('badge("full", "login", 2)').startswith("STATUS:"))
+        for level in ("full", "light", "off"):
+            self.assertEqual(len(self._eval(f'splashLines("{level}")')), 6)
+
+    def test_humour_setting_and_markers(self) -> None:
+        import system_config as sc
+        with tempfile.TemporaryDirectory() as tmp:
+            conf_file = Path(tmp) / "layoffos.conf"
+            state = Path(tmp) / "state"
+            conf_file.write_text("[Personality]\nHumour=Light\n", encoding="utf-8")
+            conf = sc.load(conf_file)
+            self.assertEqual(conf.humour, "light")
+            self.assertTrue(sc.write_humour_marker(conf, state))
+            self.assertEqual([p.name for p in state.iterdir()], ["humour-light"])
+            self.assertFalse(sc.write_humour_marker(conf, state))
+            conf_file.write_text("[Personality]\nHumour=off\n", encoding="utf-8")
+            self.assertTrue(sc.write_humour_marker(sc.load(conf_file), state))
+            self.assertEqual([p.name for p in state.iterdir()], ["humour-off"])
+            conf_file.write_text("[Personality]\nHumour=hilarious\n", encoding="utf-8")
+            conf = sc.load(conf_file)
+            self.assertEqual(conf.humour, "full")
+            self.assertTrue(sc.write_humour_marker(conf, state))
+            self.assertEqual(list(state.iterdir()), [])
+        shipped = sc.load(ROOT / "packages/layoffos-base/files/etc/layoffos/layoffos.conf")
+        self.assertEqual(shipped.humour, sc.SystemConfig().humour)
+        # Humour makes no systemd drop-in.
+        self.assertTrue(all(v is None for v in sc.drop_ins(shipped).values()))
+
+    def test_plymouth_humour_line_matches_apply_splash(self) -> None:
+        import re
+        script = (ROOT / "packages/layoffos-base/files/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script").read_text()
+        self.assertEqual(len(re.findall(r'^HUMOUR = "full";$', script, flags=re.M)), 1)
+        apply = (LIB_DIR / "apply-splash").read_text()
+        self.assertIn('s/^HUMOUR = \\"[a-z]+\\";/', apply)
+
+
+class TestPlasmaScreenPatches(unittest.TestCase):
+    STOCK_LOCK = (
+        "/* licence */\nimport QtQuick\nimport org.kde.kirigami as Kirigami\n\nItem {\n"
+        "    function fail() {\n"
+        '            const msg = i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Unlocking failed");\n'
+        "    }\n"
+        "        WallpaperFader {\n        }\n\n"
+        "        DropShadow {\n            id: clockShadow\n        }\n"
+        '                        parts.push(i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Caps Lock is on"));\n'
+        "}\n"
+    )
+
+    def _mod(self):
+        return _load_script("apply_branding_patch_mod", LIB_DIR / "apply-branding")
+
+    def test_lock_screen_patch(self) -> None:
+        mod = self._mod()
+        out = mod.patch_lock_screen_text(self.STOCK_LOCK)
+        self.assertIsNotNone(out)
+        self.assertIn("import org.layoffos.glass", out)
+        self.assertIn("LayoffGlassDecor {", out)
+        self.assertLess(out.index("LayoffGlassDecor {"), out.index("DropShadow {"))
+        self.assertIn('layoffDecor.failMessage(i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Unlocking failed"));', out)
+        self.assertIn('parts.push(layoffDecor.capsLockMessage(i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Caps Lock is on")));', out)
+        # Idempotent, and a changed upstream file is left alone.
+        self.assertEqual(mod.patch_lock_screen_text(out), out)
+        self.assertIsNone(mod.patch_lock_screen_text(self.STOCK_LOCK.replace("Unlocking failed", "Login failed")))
+
+    def test_logout_patch(self) -> None:
+        mod = self._mod()
+        out = mod.patch_logout_text("import QtQuick\n\nItem {\n    id: root\n}\n")
+        self.assertTrue(out.rstrip().endswith("LayoffLogoutLine {}\n}"))
+        self.assertIn("import org.layoffos.glass", out)
+        self.assertEqual(mod.patch_logout_text(out), out)
+
+    def test_real_plasma_files_patch_when_installed(self) -> None:
+        mod = self._mod()
+        shell = Path("/usr/share/plasma/shells/org.kde.plasma.desktop/contents")
+        lock = shell / "lockscreen/LockScreenUi.qml"
+        if not lock.is_file():
+            self.skipTest("Plasma is not installed")
+        self.assertIsNotNone(mod.patch_lock_screen_text(lock.read_text(encoding="utf-8")))
+        self.assertIsNotNone(mod.patch_logout_text((shell / "logout/Logout.qml").read_text(encoding="utf-8")))
+
+    def test_patch_plasma_screens_writes_files(self) -> None:
+        mod = self._mod()
+        with tempfile.TemporaryDirectory() as tmp:
+            shell = Path(tmp)
+            (shell / "lockscreen").mkdir()
+            (shell / "logout").mkdir()
+            (shell / "lockscreen/LockScreenUi.qml").write_text(self.STOCK_LOCK, encoding="utf-8")
+            (shell / "logout/Logout.qml").write_text("import QtQuick\nItem {\n}\n", encoding="utf-8")
+            mod.patch_plasma_screens(shell)
+            self.assertIn(mod.PATCH_MARK, (shell / "lockscreen/LockScreenUi.qml").read_text())
+            self.assertIn("LayoffLogoutLine", (shell / "logout/Logout.qml").read_text())
+
+    def test_qml_module_lists_its_types(self) -> None:
+        qmldir = (GLASS_DIR / "qmldir").read_text()
+        for qml in GLASS_DIR.glob("*.qml"):
+            self.assertIn(f"{qml.stem} 1.0 {qml.name}", qmldir)
+        splash = ROOT / "packages/layoffos-base/files/usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/splash/Splash.qml"
+        self.assertIn("LayoffSplash", splash.read_text())
+        skel = configparser.ConfigParser()
+        skel.read(ROOT / "packages/layoffos-base/files/etc/skel/.config/ksplashrc")
+        self.assertEqual(skel.get("KSplash", "Theme"), "org.kde.breezedark.desktop")
+
+    def test_sddm_uses_decor_functions_that_exist(self) -> None:
+        import re
+        main = (ROOT / "packages/layoffos-base/files/usr/share/sddm/themes/layoffos-sddm/Main.qml").read_text()
+        decor = (GLASS_DIR / "LayoffGlassDecor.qml").read_text()
+        for fn in set(re.findall(r"glassDecor\.(\w+)\(", main)):
+            self.assertIn(f"function {fn}(", decor)
+
+
+class TestPackaging(unittest.TestCase):
+    def test_installer_tools_are_in_the_image(self) -> None:
+        # Calamares modules call these programs; a missing one fails the
+        # install with exit code 127 (command not found).
+        listed = {
+            line.strip() for line in (ROOT / "profile/packages.x86_64").read_text().splitlines()
+            if line.strip() and not line.startswith("#")
+        }
+        settings = (ROOT / "profile/airootfs/etc/calamares/settings.conf").read_text()
+        needed = {"unpackfs": "rsync", "bootloader": "grub", "partition": "parted"}
+        for module, package in needed.items():
+            if f"- {module}" in settings:
+                self.assertIn(package, listed, f"{module} needs {package}")
+
+    def test_every_script_in_lib_is_made_executable(self) -> None:
+        pkgbuild = (ROOT / "packages/layoffos-base/PKGBUILD").read_text()
+        for f in LIB_DIR.iterdir():
+            if f.is_file() and f.read_bytes()[:2] == b"#!":
+                self.assertIn(f'"$pkgdir"/usr/lib/layoffos/{f.name}', pkgbuild, f.name)
+
+    def test_quote_prints_a_line_and_respects_humour(self) -> None:
+        import subprocess
+        files = ROOT / "packages/layoffos-base/files"
+        quotes = files / "usr/share/layoffos/quotes.txt"
+        script = (files / "usr/bin/layoffos-quote").read_text().replace("/usr/share/layoffos/quotes.txt", str(quotes))
+        out = subprocess.run(["bash", "-c", script, "layoffos-quote", "--force"], capture_output=True, text=True, check=True).stdout.strip()
+        lines = [l for l in quotes.read_text().splitlines() if l.strip() and not l.startswith("#")]
+        self.assertIn(out, lines)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "humour-off").touch()
+            quiet = script.replace("/var/lib/layoffos/", tmp + "/")
+            out = subprocess.run(["bash", "-c", quiet, "layoffos-quote"], capture_output=True, text=True, check=True).stdout
+            self.assertEqual(out, "")
 
 
 if __name__ == "__main__":

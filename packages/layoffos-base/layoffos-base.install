@@ -24,6 +24,11 @@ post_install() {
   # /etc/layoffos/layoffos.conf: apply it now (an edited file kept across an
   # upgrade) and whenever it is saved.
   /usr/bin/layoffos-config apply >/dev/null 2>&1 || true
+  # "Days without a meeting" on the lock and login screens counts from this
+  # file's date. The installer sets it; older installs count from now.
+  if [ ! -e /var/lib/layoffos/installed ]; then
+    mkdir -p /var/lib/layoffos && touch /var/lib/layoffos/installed
+  fi
 
   for unit in systemd-oomd.service layoffos-config.path power-profiles-daemon.service thermald.service fstrim.timer paccache.timer; do
     systemctl enable "$unit" >/dev/null 2>&1 || true

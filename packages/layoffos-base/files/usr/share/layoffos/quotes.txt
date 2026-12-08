@@ -1,0 +1,22 @@
+# Layoff OS one-liners for new terminals (layoffos-quote). One per line.
+# Rules: no real people, nothing mean about the user.
+sudo make me a sandwich. No meeting required.
+Your terminal has zero unread messages. It always will.
+git commit -m "worked on my own terms today"
+The only stand-up today is you standing up to get coffee.
+pacman -Syu: the only update you have to give.
+Fun fact: this shell has never asked you for a status report.
+rm -rf ~/meetings  # done, and nothing broke
+Out of office. In the terminal. Same thing, better font.
+Uptime is the new performance review.
+Your KPIs: keystrokes, coffee, and naps.
+The cron jobs run on time so you do not have to.
+Today's agenda: nothing. Tomorrow's: also nothing.
+"Let's take this offline." You did. Permanently.
+Exit code 0. Zero problems, zero managers.
+Ctrl+C works on terminals. Sadly, not on meetings. Good thing you have none.
+The kernel says hi. It has no follow-up questions.
+Bandwidth: plenty. Circling back: never.
+This prompt is open to work. So are you, whenever you like.
+Reminder: you are not on mute. Nobody is listening anyway.
+man layoff: no manual entry. You make the rules now.

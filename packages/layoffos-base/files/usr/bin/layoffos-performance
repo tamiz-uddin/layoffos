@@ -37,6 +37,17 @@ def _notify(title: str, body: str) -> None:
         pass
 
 
+def _joke(line: str) -> str:
+    """line, prefixed with a space, when the system wants full humour
+    (/etc/layoffos/layoffos.conf, [Personality] Humour)."""
+    try:
+        import system_config
+        level = system_config.humour()
+    except Exception:  # a broken settings file must not stop the notification
+        level = "full"
+    return f" {line}" if level == "full" else ""
+
+
 def _lite(reason: str = "", *, notify: bool = True) -> None:
     if pp.apply_lite():
         kwin_reconfigure()
@@ -53,7 +64,7 @@ def _full(*, notify: bool = True) -> None:
     if pp.apply_full():
         kwin_reconfigure()
     if notify:
-        _notify("Full mode on", "All Golden Gate effects are on.")
+        _notify("Full mode on", "All Golden Gate effects are on." + _joke("Everyone got rehired."))
 
 
 def _reapply_lite() -> None:
@@ -92,10 +103,12 @@ def _evaluate_power() -> None:
         kwin_reconfigure()
         _notify("Battery saver: Lite on",
                 f"Battery at {percent}%. Heavy visual effects are off until you plug in. "
-                "Choose Full in Layoff OS Performance to keep them on.")
+                "Choose Full in Layoff OS Performance to keep them on."
+                + _joke("Budget cuts: the glass effects were laid off until you plug in."))
     elif result == "full":
         kwin_reconfigure()
-        _notify("Effects back on", "Plugged in or charged: all Golden Gate effects are on again.")
+        _notify("Effects back on", "Plugged in or charged: all Golden Gate effects are on again."
+                + _joke("They got their jobs back."))
 
 
 def _watch_power() -> int:

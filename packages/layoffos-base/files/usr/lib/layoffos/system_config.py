@@ -2,7 +2,8 @@
 
 One file for the settings an administrator is most likely to change: how
 often to check for updates, compressed swap in memory (zram), when to close
-an app that exhausts memory (systemd-oomd), and the journal size.
+an app that exhausts memory (systemd-oomd), the journal size, and how many
+jokes the lock, login, splash and logout screens tell.
 
 `layoffos-config apply` (run automatically when the file is saved) turns
 every value that differs from the Layoff OS default into the standard
@@ -22,6 +23,9 @@ GENERATED_HEADER = (
     "# Edit that file instead: this one is rewritten or removed when it changes.\n"
 )
 ZRAM_ALGORITHMS = ("zstd", "lz4", "lzo-rle", "lzo")
+HUMOUR_LEVELS = ("full", "light", "off")
+# The screens are QML and cannot read this file; they look for these markers.
+STATE_DIR = Path("/var/lib/layoffos")
 
 
 @dataclass
@@ -34,6 +38,7 @@ class SystemConfig:
     oomd_pressure_seconds: int = 30
     oomd_swap_percent: int = 90
     journal_max_mb: int = 256
+    humour: str = "full"
 
 
 # (section, key, field, minimum, maximum); ranges keep a typo from hurting the system.
@@ -46,6 +51,7 @@ _KEYS: tuple[tuple[str, str, str, int, int], ...] = (
     ("Memory", "OomPressureSeconds", "oomd_pressure_seconds", 1, 600),
     ("Memory", "OomSwapLimitPercent", "oomd_swap_percent", 10, 99),
     ("Journal", "MaxSizeMB", "journal_max_mb", 32, 4096),
+    ("Personality", "Humour", "humour", 0, 0),
 )
 
 
@@ -64,6 +70,10 @@ def load(path: Path = CONFIG) -> SystemConfig:
         if field == "zram_algorithm":
             if raw in ZRAM_ALGORITHMS:
                 conf.zram_algorithm = raw
+            continue
+        if field == "humour":
+            if raw.lower() in HUMOUR_LEVELS:
+                conf.humour = raw.lower()
             continue
         try:
             setattr(conf, field, max(lo, min(hi, int(raw))))
@@ -139,6 +149,29 @@ def write_drop_ins(conf: SystemConfig, etc: Path = Path("/etc")) -> list[str]:
         tmp.replace(path)
         changed.append(rel)
     return changed
+
+
+def write_humour_marker(conf: SystemConfig, state: Path = STATE_DIR) -> bool:
+    """Publish the humour level as /var/lib/layoffos/humour-light or humour-off
+    (none for full). Returns True when it changed."""
+    want = None if conf.humour == "full" else f"humour-{conf.humour}"
+    changed = False
+    for level in HUMOUR_LEVELS[1:]:
+        marker = state / f"humour-{level}"
+        if marker.name == want:
+            if not marker.exists():
+                state.mkdir(parents=True, exist_ok=True)
+                marker.touch(mode=0o644)
+                changed = True
+        elif marker.exists():
+            marker.unlink()
+            changed = True
+    return changed
+
+
+def humour() -> str:
+    """The humour level for scripts and notifications: full, light or off."""
+    return load().humour
 
 
 def activate(changed: list[str]) -> list[str]:

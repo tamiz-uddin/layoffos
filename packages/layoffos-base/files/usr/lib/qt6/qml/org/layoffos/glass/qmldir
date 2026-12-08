@@ -1,2 +1,5 @@
 module org.layoffos.glass
 LayoffGlassDecor 1.0 LayoffGlassDecor.qml
+LayoffEnv 1.0 LayoffEnv.qml
+LayoffSplash 1.0 LayoffSplash.qml
+LayoffLogoutLine 1.0 LayoffLogoutLine.qml

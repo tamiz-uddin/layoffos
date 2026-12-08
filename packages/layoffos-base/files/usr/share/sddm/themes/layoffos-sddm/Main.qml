@@ -116,8 +116,8 @@ Item {
         LayoffGlassDecor {
             id: glassDecor
             anchors.fill: parent
-            badgeText: "LAYOFF OS · SEVERANCE EDITION"
-            idleHintText: "Press any key · 0 standups scheduled"
+            where: "login"
+            greetingName: userListComponent.userList.currentItem ? userListComponent.userList.currentItem.name : ""
             uiVisible: loginScreenRoot.uiVisible
             authCenterY: mainStack.y + mainStack.height * 0.5
             clockBottomY: clock.y + clock.height
@@ -427,7 +427,7 @@ Item {
     Connections {
         target: sddm
         function onLoginFailed() {
-            notificationMessage = glassDecor.nextFailMessage();
+            notificationMessage = glassDecor.failMessage(i18ndc("plasma-desktop-sddm-theme", "@info:status", "Login Failed"));
             footer.enabled = true;
             mainStack.enabled = true;
             userListComponent.userList.opacity = 1;
