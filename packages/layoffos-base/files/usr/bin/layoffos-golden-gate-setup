@@ -105,6 +105,16 @@ if [ -s "$PENDING_DEV" ] && [ ! -f "$DEV_NOTIFIED" ] \
     mkdir -p "$(dirname "$DEV_NOTIFIED")" && touch "$DEV_NOTIFIED"
 fi
 
+PENDING_DRV=/var/lib/layoffos/pending-driver-packages
+DRV_NOTIFIED="$STATE_DIR/layoffos/drivers-notified"
+if [ -s "$PENDING_DRV" ] && [ ! -f "$DRV_NOTIFIED" ] \
+   && ! pacman -Qq $(cat "$PENDING_DRV") >/dev/null 2>&1; then
+    notify-send -a "Layoff OS" "Drivers for this computer not installed yet" \
+        "There was no internet connection during installation. Connect, then run: sudo layoffos-drivers install" \
+        >/dev/null 2>&1 || true
+    mkdir -p "$(dirname "$DRV_NOTIFIED")" && touch "$DRV_NOTIFIED"
+fi
+
 if [ ! -f "$MARKER" ]; then
     mkdir -p "$(dirname "$MARKER")"
     touch "$MARKER"

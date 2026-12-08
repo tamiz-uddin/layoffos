@@ -8,6 +8,7 @@
   layoffos-performance auto      first login: choose Lite on low-end devices
   layoffos-performance --status  print lite, full or undecided
   layoffos-performance --config  print the settings in effect, as JSON
+  layoffos-performance --detect  show what first-login detection sees and decides
   layoffos-performance --query skip-widgets   print true or false
   layoffos-performance --watch-power   switch Lite on and off with the battery
                                        (run by layoffos-power-watch.service)
@@ -323,6 +324,17 @@ def main(argv: list[str]) -> int:
     cmd = argv[1]
     if cmd in ("--status", "status"):
         print(pp.current_profile() or "undecided")
+        return 0
+    if cmd == "--detect":
+        conf = pp.load_config()
+        info = pp._run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.supportInformation"])
+        if info is not None:
+            vendor, renderer = pp.gl_strings(info)
+            print(f"graphics: {renderer or vendor or 'unknown'}")
+            print(f"integrated: {'yes' if pp.is_integrated(conf, vendor + ' ' + renderer) else 'no'}")
+            print(f"screens: {pp.screen_pixel_rate(info) / 1e6:.0f} million pixels a second")
+        low, reason = pp.detect_low_end(conf, kwin_info=info)
+        print("decision: " + ("lite, because " + reason if low else "full" if low is False else "unknown (KWin is not running)"))
         return 0
     if cmd == "--watch-power":
         return _watch_power()

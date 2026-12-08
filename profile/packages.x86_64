@@ -36,6 +36,9 @@ thermald
 mesa
 vulkan-intel
 vulkan-radeon
+# Vulkan for NVIDIA cards on the open-source nouveau driver (layoffos-drivers
+# installs NVIDIA's own driver for Turing and newer).
+vulkan-nouveau
 # Hardware video decoding (VA-API): intel-media-driver for Intel Broadwell
 # (2014) and newer, libva-intel-driver for older Intel graphics, which many
 # low-end laptops still have. AMD's driver is part of mesa.
@@ -94,6 +97,8 @@ plasma-workspace
 polkit-kde-agent
 powerdevil
 print-manager
+# Print server for print-manager (socket-activated: no memory until used).
+cups
 spectacle
 systemsettings
 union

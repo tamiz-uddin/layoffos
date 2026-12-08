@@ -776,5 +776,174 @@ class TestInstallerAndEffects(unittest.TestCase):
         self.assertEqual(meta["KPlugin"]["Id"], "layoffos-fullscreen-focus")
 
 
+
+def _kwin_info(renderer: str, screens: list[tuple[int, int, int, float]], vendor: str = "Mesa") -> str:
+    """KWin supportInformation text: screens as (width, height, refresh mHz, scale)."""
+    out = ["Screens", "=======", f"Number of Screens: {len(screens)}", ""]
+    for i, (w, h, hz, scale) in enumerate(screens):
+        out += [f"Screen {i}:", "---------", f"Name: OUT-{i}", "Enabled: 1",
+                f"Geometry: 0,0,{w}x{h}", f"Scale: {scale}", f"Refresh Rate: {hz}"]
+    out += ["", "Compositing", "===========", f"OpenGL vendor string: {vendor}",
+            f"OpenGL renderer string: {renderer}", ""]
+    return "\n".join(out)
+
+
+class TestGraphicsDetection(unittest.TestCase):
+    GIB = 1024 * 1024
+
+    def _detect(self, info: str, **conf):
+        import performance_profile as pp
+        return pp.detect_low_end(pp.PerfConfig(**conf), mem_kib=16 * self.GIB, cpus=8, kwin_info=info)
+
+    def test_old_graphics_by_codename(self) -> None:
+        low, reason = self._detect(_kwin_info("Mesa Intel(R) HD Graphics 4000 (IVB GT2)", [(1366, 768, 60000, 1)]))
+        self.assertTrue(low)
+        self.assertIn("HD Graphics 4000", reason)
+        self.assertTrue(self._detect(_kwin_info("AMD CEDAR (DRM 2.50.0 / 6.12)", [(1920, 1080, 60000, 1)]))[0])
+        self.assertTrue(self._detect(_kwin_info("NV137", [(1920, 1080, 60000, 1)], vendor="nouveau"))[0])
+        # A modern iGPU at 1080p 60 Hz stays Full.
+        self.assertEqual(self._detect(_kwin_info("Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", [(1920, 1080, 60000, 1)])), (False, ""))
+        # Codenames match whole words only: "SNB" must not match inside another word.
+        self.assertFalse(self._detect(_kwin_info("Mesa Intel(R) Graphics (XSNBX)", [(1920, 1080, 60000, 1)]))[0])
+
+    def test_codename_list_is_configurable(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            conf_file = Path(tmp) / "performance.conf"
+            conf_file.write_text("[Auto]\nLowEndGraphics=TGL, ADL\nIntegratedMaxMegapixelsPerSecond=0\n", encoding="utf-8")
+            conf = pp.load_config(system=conf_file, cfg=Path(tmp) / "cfg")
+        self.assertEqual(conf.low_end_gpus, "TGL ADL")
+        self.assertEqual(conf.integrated_max_mpx_per_sec, 0)
+        info = _kwin_info("Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", [(3840, 2160, 60000, 2)])
+        self.assertTrue(pp.detect_low_end(conf, mem_kib=16 * self.GIB, cpus=8, kwin_info=info)[0])
+        info = _kwin_info("Mesa Intel(R) HD Graphics 4000 (IVB GT2)", [(3840, 2160, 60000, 2)])
+        self.assertEqual(pp.detect_low_end(conf, mem_kib=16 * self.GIB, cpus=8, kwin_info=info), (False, ""))
+
+    def test_integrated_graphics_on_large_or_fast_screens(self) -> None:
+        import performance_profile as pp
+        xe = "Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)"
+        # 4K at 60 Hz with 200% scaling: KWin reports 1920x1080 logical pixels.
+        info = _kwin_info(xe, [(1920, 1080, 60000, 2)])
+        self.assertAlmostEqual(pp.screen_pixel_rate(info) / 1e6, 497.664, places=2)
+        low, reason = self._detect(info)
+        self.assertTrue(low)
+        self.assertIn("screen", reason)
+        self.assertTrue(self._detect(_kwin_info("AMD Radeon Graphics (radeonsi, renoir, ACO)", [(2560, 1440, 143998, 1)]))[0])
+        # 1440p at 60 Hz, and two 1080p screens at 75 Hz, stay Full.
+        self.assertFalse(self._detect(_kwin_info(xe, [(2560, 1440, 60000, 1)]))[0])
+        self.assertFalse(self._detect(_kwin_info(xe, [(1920, 1080, 74973, 1)] * 2))[0])
+        # Discrete cards are not limited by screen size.
+        self.assertFalse(self._detect(_kwin_info("Mesa Intel(R) Arc(tm) A770 Graphics (DG2)", [(3840, 2160, 144000, 1)]))[0])
+        self.assertFalse(self._detect(_kwin_info("AMD Radeon RX 7800 XT (radeonsi, navi32, ACO)", [(3840, 2160, 144000, 1)]))[0])
+        # 0 turns the screen check off.
+        self.assertFalse(self._detect(info, integrated_max_mpx_per_sec=0)[0])
+
+    def test_software_rendering_switch_still_respected(self) -> None:
+        info = _kwin_info("llvmpipe (LLVM 19.1.0, 256 bits)", [(1920, 1080, 60000, 1)])
+        self.assertTrue(self._detect(info)[0])
+        self.assertFalse(self._detect(info, detect_software_rendering=False)[0])
+
+    def test_shipped_config_matches_defaults(self) -> None:
+        import performance_profile as pp
+        shipped = pp.load_config(system=ROOT / "packages/layoffos-base/files/etc/layoffos/performance.conf",
+                                 cfg=Path("/nonexistent-layoffos"))
+        self.assertEqual(shipped.low_end_gpus, pp.DEFAULT_LOW_END_GPUS)
+        self.assertEqual(shipped.integrated_gpus, pp.DEFAULT_INTEGRATED_GPUS)
+        self.assertEqual(shipped.integrated_max_mpx_per_sec, pp.PerfConfig().integrated_max_mpx_per_sec)
+
+
+class TestHardwareDrivers(unittest.TestCase):
+    PCI_IDS = (
+        "# test pci.ids\n"
+        "10de  NVIDIA Corporation\n"
+        "\t1c03  GP106 [GeForce GTX 1060 6GB]\n"
+        "\t1f08  TU106 [GeForce RTX 2060 Rev. A]\n"
+        "\t0fc6  GK107 [GeForce GTX 650]\n"
+        "\t\t1043 8428  subsystem line\n"
+        "14e4  Broadcom Inc. and subsidiaries\n"
+        "\t43b1  BCM4352 802.11ac Dual Band Wireless Network Adapter\n"
+        "8086  Intel Corporation\n"
+    )
+
+    def _sysfs(self, root: Path, devices: list[tuple[str, str, str, str, str | None]]) -> Path:
+        sysfs = root / "devices"
+        drivers = root / "drivers"
+        for slot, vendor, device, cls, driver in devices:
+            d = sysfs / slot
+            d.mkdir(parents=True)
+            (d / "vendor").write_text(f"0x{vendor}\n")
+            (d / "device").write_text(f"0x{device}\n")
+            (d / "class").write_text(f"0x{cls}\n")
+            if driver:
+                (drivers / driver).mkdir(parents=True, exist_ok=True)
+                (d / "driver").symlink_to(drivers / driver)
+        return sysfs
+
+    def _plan(self, devices, virt="none"):
+        import hardware_drivers as hd
+        with tempfile.TemporaryDirectory() as tmp:
+            ids = Path(tmp) / "pci.ids"
+            ids.write_text(self.PCI_IDS, encoding="utf-8")
+            sysfs = self._sysfs(Path(tmp), devices)
+            found = hd.pci_devices(sysfs)
+            return hd.plan_for(found, virt, ids)
+
+    def test_intel_amd_laptop_needs_nothing(self) -> None:
+        plan = self._plan([("0000:00:02.0", "8086", "9a49", "030000", "i915"),
+                           ("0000:00:14.3", "8086", "a0f0", "028000", "iwlwifi")])
+        self.assertEqual((plan.packages, plan.notes), ([], []))
+
+    def test_nvidia_turing_gets_nvidia_open(self) -> None:
+        plan = self._plan([("0000:01:00.0", "10de", "1f08", "030000", "nouveau")])
+        self.assertEqual(plan.packages, ["nvidia-open"])
+        self.assertTrue(plan.nvidia)
+
+    def test_older_nvidia_keeps_nouveau_and_names_the_aur_driver(self) -> None:
+        plan = self._plan([("0000:01:00.0", "10de", "1c03", "030000", "nouveau")])
+        self.assertEqual(plan.packages, [])
+        self.assertIn("nvidia-580xx-dkms", plan.notes[0])
+        plan = self._plan([("0000:01:00.0", "10de", "0fc6", "030000", "nouveau")])
+        self.assertIn("nvidia-470xx-dkms", plan.notes[0])
+        # Not in pci.ids: nouveau, no guess.
+        plan = self._plan([("0000:01:00.0", "10de", "ffff", "030000", "nouveau")])
+        self.assertEqual(plan.packages, [])
+        self.assertNotIn("dkms", plan.notes[0])
+
+    def test_broadcom_wifi_only_without_a_kernel_driver(self) -> None:
+        plan = self._plan([("0000:02:00.0", "14e4", "43b1", "028000", None)])
+        self.assertEqual(plan.packages, ["broadcom-wl-dkms", "linux-headers"])
+        plan = self._plan([("0000:02:00.0", "14e4", "43b1", "028000", "brcmfmac")])
+        self.assertEqual(plan.packages, [])
+
+    def test_virtual_machines_get_guest_tools(self) -> None:
+        plan = self._plan([], "oracle")
+        self.assertEqual((plan.packages, plan.services), (["virtualbox-guest-utils"], ["vboxservice.service"]))
+        self.assertEqual(self._plan([], "kvm").packages, ["spice-vdagent", "qemu-guest-agent"])
+        self.assertEqual(self._plan([], "vmware").services, ["vmtoolsd.service", "vmware-vmblock-fuse.service"])
+        self.assertEqual(self._plan([], "microsoft").packages, [])
+
+    def test_drop_kms_hook(self) -> None:
+        import hardware_drivers as hd
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "mkinitcpio.conf"
+            conf.write_text("# kms comment stays\nMODULES=()\n"
+                            "HOOKS=(base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)\n")
+            self.assertTrue(hd.drop_kms_hook(conf))
+            text = conf.read_text()
+            self.assertIn("HOOKS=(base systemd plymouth autodetect microcode modconf keyboard sd-vconsole block filesystems fsck)", text)
+            self.assertIn("# kms comment stays", text)
+            self.assertFalse(hd.drop_kms_hook(conf))
+
+    def test_installer_runs_drivers_before_initramfs(self) -> None:
+        import yaml  # noqa: F401 - skip below when PyYAML is missing
+        cal = ROOT / "profile/airootfs/etc/calamares"
+        settings = yaml.safe_load((cal / "settings.conf").read_text())
+        execs = [m for step in settings["sequence"] if "exec" in step for m in step["exec"]]
+        self.assertLess(execs.index("shellprocess@drivers"), execs.index("shellprocess@prepare-boot"))
+        conf = yaml.safe_load((cal / "modules/shellprocess-drivers.conf").read_text())
+        self.assertTrue(conf["dontChroot"])
+        self.assertIn("--installer", conf["script"][0]["command"])
+
+
 if __name__ == "__main__":
     unittest.main()

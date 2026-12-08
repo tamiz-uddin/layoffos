@@ -28,6 +28,23 @@ from kconfig_io import atomic_write_ini, read_ini, write_kde_entries
 
 SYSTEM_CONFIG = Path("/etc/layoffos/performance.conf")
 SOFTWARE_RENDERERS = re.compile(r"llvmpipe|softpipe|swrast|software rasterizer", re.IGNORECASE)
+# Graphics too slow for the full effects, matched as whole words against
+# KWin's OpenGL vendor and renderer strings. Mesa puts the chip's codename
+# there: "Mesa Intel(R) HD Graphics 4000 (IVB GT2)", "AMD CEDAR (DRM ...)",
+# "AMD Radeon R3 Graphics (radeonsi, mullins, ...)". "nouveau" is the
+# open-source NVIDIA driver, which runs many cards at a low clock.
+DEFAULT_LOW_END_GPUS = (
+    "ILK SNB IVB HSW BYT BSW APL GLK "
+    "RS880 RV710 RV730 RV770 CEDAR REDWOOD JUNIPER CYPRESS PALM SUMO SUMO2 ARUBA "
+    "CAICOS TURKS BARTS kabini mullins stoney nouveau"
+)
+# Graphics built into the processor, for the screen-size check. Intel's Arc
+# cards are discrete, so they are excluded in code.
+DEFAULT_INTEGRATED_GPUS = (
+    "Intel carrizo stoney kabini mullins raven raven2 picasso renoir lucienne "
+    "cezanne barcelo rembrandt mendocino vangogh phoenix raphael gfx1150 gfx1151 gfx1152"
+)
+_DISCRETE_INTEL = re.compile(r"\bArc\b|\(DG\d|\(BMG", re.IGNORECASE)
 
 
 @dataclass
@@ -37,6 +54,12 @@ class PerfConfig:
     min_ram_gb: float = 6.0
     min_cpu_threads: int = 3
     detect_software_rendering: bool = True
+    low_end_gpus: str = DEFAULT_LOW_END_GPUS
+    integrated_gpus: str = DEFAULT_INTEGRATED_GPUS
+    # Integrated graphics drawing more than this many million pixels a second
+    # (all screens, width x height x refresh) get Lite: 4K at 60 Hz is 498,
+    # 2560x1440 at 144 Hz 531, 1920x1080 at 60 Hz 124. 0 turns the check off.
+    integrated_max_mpx_per_sec: int = 400
     # [Lite]: True keeps that effect on in Lite.
     liquid_glass: bool = False
     rounded_corners: bool = False
@@ -56,6 +79,9 @@ _KEYS: tuple[tuple[str, str, str], ...] = (
     ("Auto", "MinRamGB", "min_ram_gb"),
     ("Auto", "MinCpuThreads", "min_cpu_threads"),
     ("Auto", "DetectSoftwareRendering", "detect_software_rendering"),
+    ("Auto", "LowEndGraphics", "low_end_gpus"),
+    ("Auto", "IntegratedGraphics", "integrated_gpus"),
+    ("Auto", "IntegratedMaxMegapixelsPerSecond", "integrated_max_mpx_per_sec"),
     ("Lite", "LiquidGlass", "liquid_glass"),
     ("Lite", "RoundedCorners", "rounded_corners"),
     ("Lite", "MagicLamp", "magic_lamp"),
@@ -108,8 +134,10 @@ def _apply_conf(conf: PerfConfig, cp: configparser.ConfigParser, sections: tuple
         raw = cp.get(section, key)
         cur = getattr(conf, field)
         try:
-            if isinstance(cur, bool):
-                val: object = _parse_bool(raw, cur)
+            if isinstance(cur, str):
+                val: object = " ".join(raw.replace(",", " ").split())
+            elif isinstance(cur, bool):
+                val = _parse_bool(raw, cur)
             elif isinstance(cur, int):
                 val = max(1, int(raw))
             else:
@@ -120,6 +148,8 @@ def _apply_conf(conf: PerfConfig, cp: configparser.ConfigParser, sections: tuple
             val = max(0.0, min(1.0, float(val)))
         elif field == "min_ram_gb":
             val = max(0.0, float(val))
+        elif field == "integrated_max_mpx_per_sec":
+            val = max(0, int(raw)) if raw.strip().lstrip("-").isdigit() else cur
         elif field == "battery_below_percent":
             val = max(1, min(100, int(val)))
         setattr(conf, field, val)
@@ -353,16 +383,65 @@ def detect_low_end(
         return True, f"it has {round(mem_kib / 1024 / 1024)} GB of memory"
     if 0 < cpus < conf.min_cpu_threads:
         return True, f"its processor has {cpus} threads"
-    if not conf.detect_software_rendering:
-        return False, ""
     if kwin_info is None:
         kwin_info = _run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.supportInformation"])
     if kwin_info is None:
         return None, ""
-    for line in kwin_info.splitlines():
-        if "renderer" in line.lower() and SOFTWARE_RENDERERS.search(line):
-            return True, "it has no working graphics acceleration"
+    vendor, renderer = gl_strings(kwin_info)
+    gl = f"{vendor} {renderer}"
+    if conf.detect_software_rendering and SOFTWARE_RENDERERS.search(gl):
+        return True, "it has no working graphics acceleration"
+    word = _match_word(conf.low_end_gpus, gl)
+    if word:
+        return True, f"its graphics ({renderer or vendor}) are too slow for the full effects"
+    if conf.integrated_max_mpx_per_sec and is_integrated(conf, gl):
+        rate = screen_pixel_rate(kwin_info)
+        if rate > conf.integrated_max_mpx_per_sec * 1_000_000:
+            return True, "its built-in graphics drive a very large or very fast screen"
     return False, ""
+
+
+def gl_strings(kwin_info: str) -> tuple[str, str]:
+    """The OpenGL vendor and renderer strings from KWin's support information."""
+    vendor = renderer = ""
+    for line in kwin_info.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() == "OpenGL vendor string":
+            vendor = value.strip()
+        elif key.strip() == "OpenGL renderer string":
+            renderer = value.strip()
+    return vendor, renderer
+
+
+def _match_word(words: str, text: str) -> str | None:
+    for w in words.split():
+        if re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text, re.IGNORECASE):
+            return w
+    return None
+
+
+def is_integrated(conf: PerfConfig, gl: str) -> bool:
+    if _DISCRETE_INTEL.search(gl):
+        return False
+    return _match_word(conf.integrated_gpus, gl) is not None
+
+
+def screen_pixel_rate(kwin_info: str) -> float:
+    """Pixels drawn per second over all enabled screens (device pixels)."""
+    total = 0.0
+    for block in re.split(r"^Screen \d+:", kwin_info, flags=re.MULTILINE)[1:]:
+        block = block.split("\n\n", 1)[0]
+        if re.search(r"^Enabled:\s*0\s*$", block, re.MULTILINE):
+            continue
+        geo = re.search(r"^Geometry:.*?(\d+)x(\d+)\s*$", block, re.MULTILINE)
+        rate = re.search(r"^Refresh Rate:\s*(\d+)", block, re.MULTILINE)
+        scale = re.search(r"^Scale:\s*([\d.]+)", block, re.MULTILINE)
+        if not geo or not rate:
+            continue
+        s = float(scale.group(1)) if scale else 1.0
+        # KWin gives the geometry in logical pixels and the refresh rate in mHz.
+        total += int(geo.group(1)) * s * int(geo.group(2)) * s * int(rate.group(1)) / 1000
+    return total
 
 
 def config_as_dict(conf: PerfConfig) -> dict[str, object]:

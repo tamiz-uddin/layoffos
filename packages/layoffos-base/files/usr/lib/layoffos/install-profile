@@ -22,7 +22,7 @@ MINIMAL_REMOVE=(
     plasma-vault          # encrypted vaults
     plasma-firewall       # firewall settings page
     plasma-thunderbolt    # Thunderbolt device settings (and the bolt daemon)
-    print-manager         # printer settings
+    print-manager cups    # printer settings and the print server
     btop                  # terminal system monitor
 )
 

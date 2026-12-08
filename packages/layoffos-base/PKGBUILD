@@ -28,6 +28,7 @@ depends=(
   'fakeroot'             # used by checkupdates
   'plymouth'
   'mkinitcpio'
+  'hwdata'               # pci.ids, for layoffos-drivers
   'ttf-inter-static'     # static: provides the "Inter" family the configs request
   'ttf-jetbrains-mono'   # terminal and code font (7.6 MB)
   'ttf-nerd-fonts-symbols-mono'  # prompt and file icons for it (2.5 MB)

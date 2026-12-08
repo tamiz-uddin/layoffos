@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Install drivers this computer needs that Layoff OS does not ship for everyone.
+
+  layoffos-drivers              list what this computer needs, and why
+  sudo layoffos-drivers install install it (needs internet)
+
+  --root DIR    act on the system mounted at DIR (the installer uses this)
+
+Intel and AMD graphics, WiFi, Bluetooth, sound and most other hardware need
+nothing: their drivers are part of Layoff OS and load by themselves.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/layoffos")
+import hardware_drivers as hd  # noqa: E402
+
+PENDING = "var/lib/layoffos/pending-driver-packages"
+
+
+def _virt() -> str:
+    try:
+        out = subprocess.run(["systemd-detect-virt", "--vm"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return "none"
+    return out.stdout.strip() or "none"
+
+
+def _install(plan: hd.Plan, root: Path) -> int:
+    pacman = ["pacman"]
+    if root != Path("/"):
+        pacman += ["--root", str(root), "--cachedir", str(root / "var/cache/pacman/pkg")]
+    # New packages need current databases, and refreshing without upgrading
+    # is a partial upgrade, so this upgrades the system too.
+    cmd = pacman + ["-Syu", "--needed", "--noconfirm", *plan.packages]
+    try:
+        ok = subprocess.run(["timeout", "1500", *cmd], check=False).returncode == 0
+    except OSError:
+        ok = False
+    pending = root / PENDING
+    if not ok:
+        pending.parent.mkdir(parents=True, exist_ok=True)
+        pending.write_text("\n".join(plan.packages) + "\n", encoding="utf-8")
+        print("layoffos-drivers: could not install the drivers (no internet?); "
+              "the user is told at first login", file=sys.stderr)
+        return 1
+    pending.unlink(missing_ok=True)
+    for service in plan.services:
+        subprocess.run(["systemctl", f"--root={root}", "enable", service], check=False)
+    if plan.nvidia and hd.drop_kms_hook(root / "etc/mkinitcpio.conf") and root == Path("/"):
+        # The installer builds the initramfs in a later step.
+        subprocess.run(["mkinitcpio", "-P"], check=False)
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    root = Path("/")
+    if "--root" in args:
+        i = args.index("--root")
+        if i + 1 >= len(args):
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+        root = Path(args[i + 1])
+        del args[i:i + 2]
+    installer = "--installer" in args
+    if installer:
+        args.remove("--installer")
+    cmd = args[0] if args else "list"
+    if cmd not in ("list", "install"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+
+    plan = hd.plan_for(hd.pci_devices(), _virt())
+    for reason in plan.reasons:
+        print(f"needs: {reason}")
+    for note in plan.notes:
+        print(f"note: {note}")
+    if not plan.packages:
+        print("Nothing to install: this computer's drivers are already part of Layoff OS.")
+        return 0
+    if cmd == "list":
+        print("Install with: sudo layoffos-drivers install")
+        return 0
+    if os.geteuid() != 0:
+        print("layoffos-drivers install must run as root: sudo layoffos-drivers install", file=sys.stderr)
+        return 1
+    rc = _install(plan, root)
+    # The installer must go on whatever happens; the user is told later.
+    return 0 if installer else rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -162,7 +162,7 @@ The live ISO boots with syslinux on BIOS and systemd-boot on UEFI; installed sys
 
 Each user is in **Full** (all Golden Gate effects) or **Lite** (liquid glass, rounded corners and large animations off, faster animations). Switch in **Layoff OS Performance** or with `layoffos-performance lite|full`.
 
-- **Automatic:** on the first login of a device with less than 6 GB of RAM, fewer than 3 CPU threads or no graphics acceleration, Lite is chosen and the user is told why.
+- **Automatic:** on the first login, Lite is chosen, and the user told why, on a device with less than 6 GB of RAM, fewer than 3 CPU threads, no graphics acceleration, older graphics (matched by the chip codename in the OpenGL renderer, such as IVB for Intel HD Graphics 4000, older AMD Radeon chips, or NVIDIA on nouveau), or integrated graphics drawing more than 400 million pixels a second (4K at 60 Hz, 1440p at 144 Hz). `layoffos-performance --detect` shows what it sees.
 - **Battery saver:** on a laptop, Lite switches on while running on battery at 30% or less, and off again when plugged in (`layoffos-power-watch.service`).
 - **Fullscreen:** the KWin script `layoffos-fullscreen-focus` unloads the glass and rounded-corner effects while a fullscreen app is active, and loads them again afterwards.
 - **Settings:** `/etc/layoffos/performance.conf` sets the thresholds and what Lite turns off; users override `[Lite]` and `[Battery]` in `~/.config/layoffos/performance.conf` (the Performance window writes it).
@@ -170,6 +170,19 @@ Each user is in **Full** (all Golden Gate effects) or **Lite** (liquid glass, ro
 System settings are in `/etc/layoffos/layoffos.conf`: how often to check for updates, zram size and algorithm, when systemd-oomd closes an app that exhausts memory, and the journal size. Saving the file applies it (`layoffos-config.path`); values that differ from the defaults become drop-ins under `/etc/systemd/`. `layoffos-config show` prints the values in effect.
 
 Memory: zram (compressed swap in RAM) and systemd-oomd, which closes the app using the most memory when the desktop stalls, and Plasma shows a notification. Spinning hard disks use the BFQ I/O scheduler.
+
+### Drivers
+
+Intel and AMD graphics, WiFi, Bluetooth, sound, printers (CUPS) and most other hardware use drivers in the kernel, `linux-firmware` and Mesa, loaded by udev with nothing to set up. During installation, `layoffos-drivers` (Calamares `shellprocess@drivers`) installs what remains, when there is an internet connection:
+
+| Hardware | What is installed |
+|---|---|
+| NVIDIA Turing (GTX 16, RTX 20) and newer | `nvidia-open`; `kms` is removed from the mkinitcpio hooks so nouveau does not load first |
+| Older NVIDIA | Nothing: nouveau, with `vulkan-nouveau`. The user is told the AUR package for NVIDIA's driver (`nvidia-580xx-dkms` or `nvidia-470xx-dkms`) |
+| Broadcom WiFi with no kernel driver | `broadcom-wl-dkms`, `linux-headers` |
+| VirtualBox, QEMU/KVM, VMware | The guest tools |
+
+Without internet, the first login says to run `sudo layoffos-drivers install`. `layoffos-drivers` alone lists what the computer needs.
 
 ### Fonts
 
