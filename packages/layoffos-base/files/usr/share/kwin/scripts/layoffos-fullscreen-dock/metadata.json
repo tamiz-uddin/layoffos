@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Layoff OS"
+            }
+        ],
+        "Description": "Shows an auto-hiding dock over a fullscreen app when the pointer rests on the bottom edge of the screen.",
+        "EnabledByDefault": false,
+        "Icon": "view-fullscreen",
+        "Id": "layoffos-fullscreen-dock",
+        "License": "GPL",
+        "Name": "Layoff OS Fullscreen Dock",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

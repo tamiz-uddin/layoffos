@@ -79,6 +79,7 @@ mttkde_controlcenter_transitionEnabled=true
 mttkde_dock_flushEnabled=true
 overviewEnabled=true
 kwin4_effect_shapecornersEnabled=true
+layoffos-fullscreen-dockEnabled=true
 layoffos-fullscreen-focusEnabled=true
 slideEnabled=true
 

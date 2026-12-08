@@ -60,6 +60,7 @@ package() {
   chmod 755 "$pkgdir"/usr/bin/* \
             "$pkgdir"/usr/lib/layoffos/apply-branding \
             "$pkgdir"/usr/lib/layoffos/apply-splash \
+            "$pkgdir"/usr/lib/layoffos/install-kernel-images \
             "$pkgdir"/usr/lib/layoffos/install-profile \
             "$pkgdir"/usr/lib/layoffos/pill-status \
             "$pkgdir"/usr/lib/layoffos/sync-user-configs \

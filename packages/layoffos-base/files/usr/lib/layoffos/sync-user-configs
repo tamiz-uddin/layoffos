@@ -33,6 +33,7 @@ MANAGED_INI: dict[str, tuple[tuple[str, str], ...]] = {
         ("Plugins", "liquidglassEnabled"),
         ("Plugins", "kwin4_effect_shapecornersEnabled"),
         ("Plugins", "layoffos-fullscreen-focusEnabled"),
+        ("Plugins", "layoffos-fullscreen-dockEnabled"),
     ),
     "kdeglobals": (
         ("KDE", "AnimationDurationFactor"),

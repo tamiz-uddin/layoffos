@@ -27,6 +27,7 @@ from kconfig_io import kwin_reconfigure, read_ini, write_kde_entries  # noqa: E4
 import performance_profile as pp  # noqa: E402
 
 FULLSCREEN_SCRIPT_KEY = ("Plugins", "layoffos-fullscreen-focusEnabled")
+FULLSCREEN_DOCK_SCRIPT = "layoffos-fullscreen-dock"
 
 
 def _notify(title: str, body: str) -> None:
@@ -77,23 +78,39 @@ def _kwinrc() -> Path:
     return pp.config_dir() / "kwinrc"
 
 
-def fullscreen_focus_enabled() -> bool:
+def _script_enabled(script: str) -> bool:
     cp = read_ini(_kwinrc())
-    group, key = FULLSCREEN_SCRIPT_KEY
-    return cp.get(group, key, fallback="true").strip().lower() == "true"
+    return cp.get("Plugins", f"{script}Enabled", fallback="true").strip().lower() == "true"
 
 
-def set_fullscreen_focus(on: bool) -> None:
-    """Turn the KWin script that pauses glass effects for fullscreen apps on or off."""
-    group, key = FULLSCREEN_SCRIPT_KEY
-    write_kde_entries(_kwinrc(), [(group, key, "true" if on else "false")])
+def _set_script(script: str, on: bool) -> None:
+    """Turn one of the Layoff OS KWin scripts on or off, now and at next login."""
+    write_kde_entries(_kwinrc(), [("Plugins", f"{script}Enabled", "true" if on else "false")])
     method = "start" if on else "unloadScript"
-    args = [] if on else ["layoffos-fullscreen-focus"]
+    args = [] if on else [script]
     try:
         subprocess.run(["qdbus6", "org.kde.KWin", "/Scripting", f"org.kde.kwin.Scripting.{method}", *args],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=8)
     except (OSError, subprocess.TimeoutExpired):
         pass
+
+
+def fullscreen_focus_enabled() -> bool:
+    return _script_enabled(FULLSCREEN_SCRIPT_KEY[1][: -len("Enabled")])
+
+
+def set_fullscreen_focus(on: bool) -> None:
+    """Pause glass effects while a fullscreen app is active."""
+    _set_script(FULLSCREEN_SCRIPT_KEY[1][: -len("Enabled")], on)
+
+
+def fullscreen_dock_enabled() -> bool:
+    return _script_enabled(FULLSCREEN_DOCK_SCRIPT)
+
+
+def set_fullscreen_dock(on: bool) -> None:
+    """Show an auto-hiding dock over fullscreen apps from the bottom edge."""
+    _set_script(FULLSCREEN_DOCK_SCRIPT, on)
 
 
 def _evaluate_power() -> None:
@@ -208,6 +225,10 @@ def _launch_gui() -> int:
     el.addLayout(battery_row)
     fullscreen_cb = QCheckBox("Pause glass effects while an app is fullscreen (games, video)")
     el.addWidget(fullscreen_cb)
+    dock_cb = QCheckBox("Show an auto-hiding dock in fullscreen apps when the pointer rests at the bottom")
+    dock_cb.setToolTip("While the dock is shown, keys go to the desktop until you click the app again. "
+                       "Turn this off for games that use the bottom edge.")
+    el.addWidget(dock_cb)
     root.addWidget(extra_card)
 
     # --- Automatic choice (system-wide, read only here) ---
@@ -264,6 +285,7 @@ def _launch_gui() -> int:
         battery["value"] = conf.battery_below_percent
         _show_battery()
         fullscreen_cb.setChecked(fullscreen_focus_enabled())
+        dock_cb.setChecked(fullscreen_dock_enabled())
         if conf.auto_enabled:
             render = ", or no graphics acceleration" if conf.detect_software_rendering else ""
             auto_lbl.setText(
@@ -289,6 +311,8 @@ def _launch_gui() -> int:
         pp.save_user_config(_conf_from_ui())
         if fullscreen_cb.isChecked() != fullscreen_focus_enabled():
             set_fullscreen_focus(fullscreen_cb.isChecked())
+        if dock_cb.isChecked() != fullscreen_dock_enabled():
+            set_fullscreen_dock(dock_cb.isChecked())
         _reapply_lite()
         _evaluate_power()
         _load()

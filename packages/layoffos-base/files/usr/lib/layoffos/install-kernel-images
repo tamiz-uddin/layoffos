@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Copy each installed kernel image into /boot, run by Calamares
+# (shellprocess@prepare-boot) inside the new system.
+#
+# mkarchiso empties /boot inside airootfs.sfs, so unpackfs leaves the new
+# system without a kernel image. The kernel package keeps a copy next to its
+# modules, with the package name in a `pkgbase` file beside it.
+#
+# This is a script, not an inline Calamares command, because Calamares reads
+# every $name in a command as one of its own variables and stops the install
+# when it does not know it.
+set -eu
+
+ROOT="${1:-}"
+found=0
+for image in "$ROOT"/usr/lib/modules/*/vmlinuz; do
+    [[ -f $image ]] || continue
+    dir="${image%/vmlinuz}"
+    if [[ ! -f $dir/pkgbase ]]; then
+        echo "install-kernel-images: no pkgbase beside $image, skipped" >&2
+        continue
+    fi
+    pkgbase="$(<"$dir/pkgbase")"
+    install -Dm644 "$image" "$ROOT/boot/vmlinuz-$pkgbase"
+    echo "install-kernel-images: $ROOT/boot/vmlinuz-$pkgbase"
+    found=1
+done
+
+if [[ $found -eq 0 ]]; then
+    echo "install-kernel-images: no kernel found under $ROOT/usr/lib/modules" >&2
+    exit 1
+fi

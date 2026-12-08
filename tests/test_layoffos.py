@@ -759,6 +759,7 @@ class TestInstallerAndEffects(unittest.TestCase):
             "blur", "click-wallpaper-reveal-desktop", "fadingpopups", "magiclamp", "scale",
             "liquidglass", "mttkde_controlcenter_transition", "mttkde_dock_flush", "overview",
             "kwin4_effect_shapecorners", "slide", "layoffos-fullscreen-focus",
+            "layoffos-fullscreen-dock",
         }
         skel = ROOT / "packages" / "layoffos-base" / "files" / "etc" / "skel" / ".config" / "kwinrc"
         cp = configparser.ConfigParser(interpolation=None, strict=False)
@@ -774,6 +775,11 @@ class TestInstallerAndEffects(unittest.TestCase):
         meta = json.loads((ROOT / "packages/layoffos-base/files/usr/share/kwin/scripts/"
                            "layoffos-fullscreen-focus/metadata.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["KPlugin"]["Id"], "layoffos-fullscreen-focus")
+        dock = ROOT / "packages/layoffos-base/files/usr/share/kwin/scripts/layoffos-fullscreen-dock"
+        meta = json.loads((dock / "metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["KPlugin"]["Id"], "layoffos-fullscreen-dock")
+        self.assertEqual(meta["X-Plasma-API"], "declarativescript")
+        self.assertTrue((dock / "contents" / meta["X-Plasma-MainScript"]).is_file())
 
 
 
@@ -1113,6 +1119,35 @@ class TestPlasmaScreenPatches(unittest.TestCase):
 
 
 class TestPackaging(unittest.TestCase):
+    def test_installer_commands_use_only_calamares_variables(self) -> None:
+        # Calamares reads every $name or ${name} in a command as its own
+        # variable and fails the install when it does not know one.
+        import re
+        known = {"ROOT", "USER"}
+        for conf in (ROOT / "profile/airootfs/etc/calamares/modules").glob("*.conf"):
+            for line in conf.read_text().splitlines():
+                if line.lstrip().startswith("#"):
+                    continue
+                for name in re.findall(r"\$\{?([^}\s/\"\\]*)", line):
+                    self.assertIn(name, known, f"{conf.name}: {line.strip()}")
+
+    def test_kernel_images_are_copied_to_boot(self) -> None:
+        import subprocess
+        import tempfile
+        script = LIB_DIR / "install-kernel-images"
+        with tempfile.TemporaryDirectory() as root:
+            for pkgbase in ("linux", "linux-lts"):
+                mod = Path(root, "usr/lib/modules", f"6.0-{pkgbase}")
+                mod.mkdir(parents=True)
+                (mod / "vmlinuz").write_text(pkgbase)
+                (mod / "pkgbase").write_text(pkgbase + "\n")
+            subprocess.run(["bash", str(script), root], check=True, capture_output=True)
+            for pkgbase in ("linux", "linux-lts"):
+                self.assertEqual(Path(root, f"boot/vmlinuz-{pkgbase}").read_text(), pkgbase)
+        with tempfile.TemporaryDirectory() as root:
+            empty = subprocess.run(["bash", str(script), root], capture_output=True)
+            self.assertNotEqual(empty.returncode, 0)
+
     def test_installer_tools_are_in_the_image(self) -> None:
         # Calamares modules call these programs; a missing one fails the
         # install with exit code 127 (command not found).
