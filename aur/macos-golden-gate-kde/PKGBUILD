@@ -157,6 +157,18 @@ build() {
 }
 
 package() {
+  # The compiled KWin effects (Acrylic Glass, Rounded Corners) link libkwin,
+  # which has no stable ABI between KWin feature releases: loaded into a newer
+  # KWin they can fail to load or crash it. Allow only the feature release they
+  # were built against (e.g. 6.5.x). scripts/build-packages.sh rebuilds this
+  # package when Arch moves to a new one.
+  local kwin_ver kwin_major kwin_minor
+  kwin_ver="$(pacman -Q kwin | awk '{print $2}')"
+  kwin_ver="${kwin_ver#*:}"
+  kwin_ver="${kwin_ver%-*}"
+  IFS=. read -r kwin_major kwin_minor _ <<<"$kwin_ver"
+  depends+=("kwin>=${kwin_major}.${kwin_minor}" "kwin<${kwin_major}.$((kwin_minor + 1))")
+
   # Install compiled C++/QML plugins
   DESTDIR="${pkgdir}" cmake --install build-acrylic
   DESTDIR="${pkgdir}" cmake --install build-rounded

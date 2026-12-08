@@ -31,19 +31,46 @@ chmod +x /usr/local/bin/logname
 chown -R builduser:builduser "$AUR_DIR"
 mkdir -p "$REPO_DIR"
 
+# KWin feature release in the Arch repos as a pkgrel suffix: 6.5.x -> 0605.
+# macos-golden-gate-kde compiles KWin effects that only work with the KWin
+# feature release they were built against (its PKGBUILD pins it), so its
+# pkgrel carries this suffix: when Arch moves to a new KWin feature release,
+# the next run rebuilds it, and pacman sees the rebuild as an upgrade
+# (10.0605 < 10.0606 < 11).
+kwin_abi_rel() {
+  local v maj min
+  v="$(pacman -Si kwin | awk -F': *' '/^Version/{print $2; exit}')"
+  v="${v#*:}"
+  v="${v%-*}"
+  IFS=. read -r maj min _ <<<"$v"
+  printf '%02d%02d' "$maj" "$min"
+}
+
 # 3. Build each AUR package (rebuilds automatically whenever pkgver/pkgrel changes)
 for pkg in ttf-inter macos-golden-gate-kde calamares yay-bin; do
   cd "$AUR_DIR/$pkg"
-  ver="$(bash -c 'source PKGBUILD && echo "${pkgver}-${pkgrel}"')"
+  buildscript=PKGBUILD
+  rel_suffix=""
+  if [ "$pkg" = macos-golden-gate-kde ]; then
+    rel_suffix=".$(kwin_abi_rel)"
+  fi
+  ver="$(bash -c 'source PKGBUILD && echo "${pkgver}-${pkgrel}"')${rel_suffix}"
   if ls "$REPO_DIR"/${pkg}*-"${ver}"-*.pkg.tar.zst &>/dev/null; then
     log "SKIP: $pkg ($ver) already built"
     continue
   fi
   log "BUILD: $pkg ($ver)"
   rm -f "$REPO_DIR"/${pkg}-*.pkg.tar.zst* "$REPO_DIR"/${pkg}-debug-*.pkg.tar.zst*
+  if [ -n "$rel_suffix" ]; then
+    # Build from a copy with the suffixed pkgrel; the tracked PKGBUILD stays as is.
+    buildscript=PKGBUILD.kwin-abi
+    sed "s/^pkgrel=\(.*\)$/pkgrel=\1${rel_suffix}/" PKGBUILD > "$buildscript"
+    chown builduser:builduser "$buildscript"
+  fi
   # script(1) provides a pty: the theme install scripts call `logname`,
   # which fails without a login terminal in a container.
-  sudo -u builduser script -qec "makepkg -s --noconfirm --nocheck --skippgpcheck" /dev/null
+  sudo -u builduser script -qec "makepkg -p $buildscript -s --noconfirm --nocheck --skippgpcheck" /dev/null
+  [ "$buildscript" = PKGBUILD ] || rm -f "$buildscript"
   mv ./*.pkg.tar.zst "$REPO_DIR/"
   chown -R builduser:builduser "$AUR_DIR/$pkg"
 done

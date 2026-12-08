@@ -11,6 +11,7 @@ packages/*/pkg/
 packages/*/*.pkg.tar.zst
 aur/*/pkg/
 aur/*/*.pkg.tar.zst
+aur/*/PKGBUILD.kwin-abi
 aur/*/*.tar.gz
 aur/*/*.zip
 aur/whitesur-*/
