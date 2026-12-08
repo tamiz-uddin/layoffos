@@ -138,7 +138,8 @@ calamares
 macos-golden-gate-kde
 layoffos-base
 yay-bin
-base-devel
+# base-devel (~450 MB of compilers) is not in the image: the installer's
+# Developer profile, Developer Setup, or `sudo pacman -S base-devel` add it.
 git
 qt6-tools
 plasma5support
@@ -150,7 +151,10 @@ kdegraphics-thumbnailers
 
 # --- Fonts ---
 ttf-inter-static
-ttf-jetbrains-mono-nerd
+# Plain JetBrains Mono plus the Nerd Font symbols: ~10 MB instead of 232 MB
+# for the patched family.
+ttf-jetbrains-mono
+ttf-nerd-fonts-symbols-mono
 noto-fonts
 ttf-liberation
 

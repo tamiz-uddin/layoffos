@@ -71,14 +71,15 @@ NightTemperature=3800
 [Plugins]
 blurEnabled=false
 click-wallpaper-reveal-desktopEnabled=true
-kwin4_effect_fadingpopupsEnabled=true
-kwin4_effect_magiclampEnabled=true
-kwin4_effect_scaleEnabled=true
+fadingpopupsEnabled=true
+magiclampEnabled=true
+scaleEnabled=true
 liquidglassEnabled=true
 mttkde_controlcenter_transitionEnabled=true
 mttkde_dock_flushEnabled=true
 overviewEnabled=true
-shapecornersEnabled=true
+kwin4_effect_shapecornersEnabled=true
+layoffos-fullscreen-focusEnabled=true
 slideEnabled=true
 
 [TabBox]

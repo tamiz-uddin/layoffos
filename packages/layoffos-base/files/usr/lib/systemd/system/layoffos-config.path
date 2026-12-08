@@ -1,0 +1,8 @@
+[Unit]
+Description=Apply /etc/layoffos/layoffos.conf when it is saved
+
+[Path]
+PathChanged=/etc/layoffos/layoffos.conf
+
+[Install]
+WantedBy=multi-user.target

@@ -83,7 +83,13 @@ sudo dd bs=4M if=layoffos-*.iso of=/dev/sdX status=progress oflag=sync
 
 **2. Boot from the USB drive.** UEFI and legacy BIOS are both supported. The live desktop logs in by itself (live user `liveuser`, password `layoff`; this account exists only in the live session).
 
-**3. Run the installer.** Open **Install Layoff OS** from the Dock and follow Calamares. It copies the live system, creates your user, installs GRUB and removes everything that only the live session needed.
+**3. Run the installer.** Open **Install Layoff OS** from the Dock and follow Calamares. It copies the live system, creates your user, installs GRUB and removes everything that only the live session needed. The **Software** page offers three profiles:
+
+| Profile | What you get |
+|---|---|
+| Minimal | Leaves out Kate, Discover, System Monitor, Vaults, firewall, printer and Thunderbolt settings and btop: about 100 MB less and fewer background services. For older computers. |
+| Standard | Everything in the live system (the default). |
+| Developer | Standard plus `base-devel` (compilers for building AUR packages). Needs internet during installation; without it you are told after the first login how to add it. |
 
 **Try it in a virtual machine first** (QEMU with UEFI):
 
@@ -142,6 +148,7 @@ Calamares copies the live image, then turns it into a normal Arch install:
 | `shellprocess-prepare-boot.conf` | Restores `/boot/vmlinuz-*` (stripped by `mkarchiso`), drops the archiso mkinitcpio drop-in, runs `mkinitcpio -P` before GRUB is configured |
 | `services-systemd.conf` | Enables NetworkManager and desktop services; disables the live ISO's systemd-networkd stack and archiso units |
 | `shellprocess.conf` | Removes live-only config (volatile journal, no-suspend, archiso SSH/resolved/network files, autologin, NOPASSWD sudo, polkit rule), generates a per-install pacman keyring, uninstalls Calamares |
+| `packagechooser-profile.conf`, `contextualprocess.conf` | The Software page and its effect: `/usr/lib/layoffos/install-profile` removes the Minimal apps or adds the Developer tools |
 
 Everything specific to Layoff OS on an installed system comes from the `layoffos-base` package:
 
@@ -151,9 +158,22 @@ Everything specific to Layoff OS on an installed system comes from the `layoffos
 
 The live ISO boots with syslinux on BIOS and systemd-boot on UEFI; installed systems use GRUB.
 
+### Performance and low-end devices
+
+Each user is in **Full** (all Golden Gate effects) or **Lite** (liquid glass, rounded corners and large animations off, faster animations). Switch in **Layoff OS Performance** or with `layoffos-performance lite|full`.
+
+- **Automatic:** on the first login of a device with less than 6 GB of RAM, fewer than 3 CPU threads or no graphics acceleration, Lite is chosen and the user is told why.
+- **Battery saver:** on a laptop, Lite switches on while running on battery at 30% or less, and off again when plugged in (`layoffos-power-watch.service`).
+- **Fullscreen:** the KWin script `layoffos-fullscreen-focus` unloads the glass and rounded-corner effects while a fullscreen app is active, and loads them again afterwards.
+- **Settings:** `/etc/layoffos/performance.conf` sets the thresholds and what Lite turns off; users override `[Lite]` and `[Battery]` in `~/.config/layoffos/performance.conf` (the Performance window writes it).
+
+System settings are in `/etc/layoffos/layoffos.conf`: how often to check for updates, zram size and algorithm, when systemd-oomd closes an app that exhausts memory, and the journal size. Saving the file applies it (`layoffos-config.path`); values that differ from the defaults become drop-ins under `/etc/systemd/`. `layoffos-config show` prints the values in effect.
+
+Memory: zram (compressed swap in RAM) and systemd-oomd, which closes the app using the most memory when the desktop stalls, and Plasma shows a notification. Spinning hard disks use the BFQ I/O scheduler.
+
 ### Fonts
 
-Apple's SF fonts are not shipped. `60-layoffos-font-aliases.conf` (in `/usr/share/fontconfig/conf.avail`, enabled in `/etc/fonts/conf.d`) maps SF Pro and SF Mono requests from the upstream theme to Inter and JetBrains Mono. It needs `ttf-inter-static`: with only the variable build, fontconfig resolves "Inter" and the SF names to other fonts.
+Apple's SF fonts are not shipped. `60-layoffos-font-aliases.conf` (in `/usr/share/fontconfig/conf.avail`, enabled in `/etc/fonts/conf.d`) maps SF Pro and SF Mono requests from the upstream theme to Inter and JetBrains Mono. The terminal uses plain JetBrains Mono with icons from Symbols Nerd Font Mono (about 10 MB, instead of 232 MB for the patched Nerd Font family). It needs `ttf-inter-static`: with only the variable build, fontconfig resolves "Inter" and the SF names to other fonts.
 
 ### Boot splash
 

@@ -14,6 +14,7 @@ sys.path.insert(0, "/usr/lib/layoffos")
 from glass_ui import GlassWindow, make_glass_card, make_header
 
 PACKAGES = [
+    ("base-devel", "Compilers and build tools (needed to build most AUR packages)", True),
     ("docker", "Docker container engine", True),
     ("docker-compose", "Multi-container Docker Compose", True),
     ("uv", "Fast Python package & project manager", True),
@@ -82,7 +83,7 @@ class DevSetupWindow(GlassWindow):
 
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
-        self.log.setFont(QFont("JetBrainsMono Nerd Font Mono", 10))
+        self.log.setFont(QFont("JetBrains Mono", 10))
         layout.addWidget(self.log)
 
         self._installed_loaded.connect(self._apply_installed)

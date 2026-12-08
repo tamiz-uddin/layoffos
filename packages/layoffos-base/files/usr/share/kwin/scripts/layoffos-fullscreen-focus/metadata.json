@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Layoff OS"
+            }
+        ],
+        "Description": "Pauses the liquid glass and rounded corner effects while a fullscreen app (a game or video) is active, so it gets the whole GPU and can be shown directly.",
+        "EnabledByDefault": false,
+        "Icon": "view-fullscreen",
+        "Id": "layoffos-fullscreen-focus",
+        "License": "GPL",
+        "Name": "Layoff OS Fullscreen Focus",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

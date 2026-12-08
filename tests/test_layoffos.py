@@ -443,7 +443,7 @@ class TestPerformanceProfile(unittest.TestCase):
             base, cfg = Path(tmp) / "state", Path(tmp) / "cfg"
             cfg.mkdir()
             (cfg / "kwinrc").write_text(
-                "[Plugins]\nliquidglassEnabled=true\nshapecornersEnabled=false\n", encoding="utf-8")
+                "[Plugins]\nliquidglassEnabled=true\nkwin4_effect_shapecornersEnabled=false\n", encoding="utf-8")
             # AnimationDurationFactor unset before lite: must be removed again by full.
             (cfg / "kdeglobals").write_text("[General]\nColorScheme=Dark\n", encoding="utf-8")
 
@@ -452,7 +452,7 @@ class TestPerformanceProfile(unittest.TestCase):
             self.assertTrue(pp.is_lite(base))
             kwin = self._ini(cfg / "kwinrc")
             self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "false")
-            self.assertEqual(kwin.get("Plugins", "kwin4_effect_magiclampEnabled"), "false")
+            self.assertEqual(kwin.get("Plugins", "magiclampEnabled"), "false")
             self.assertEqual(self._ini(cfg / "kdeglobals").get("KDE", "AnimationDurationFactor"), "0.5")
             # Applying lite again changes nothing.
             self.assertFalse(pp.apply_lite(base=base, cfg=cfg))
@@ -463,8 +463,8 @@ class TestPerformanceProfile(unittest.TestCase):
             self.assertEqual(pp.current_profile(base), "full")
             kwin = self._ini(cfg / "kwinrc")
             self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "true")
-            self.assertEqual(kwin.get("Plugins", "shapecornersEnabled"), "false")
-            self.assertFalse(kwin.has_option("Plugins", "kwin4_effect_magiclampEnabled"))
+            self.assertEqual(kwin.get("Plugins", "kwin4_effect_shapecornersEnabled"), "false")
+            self.assertFalse(kwin.has_option("Plugins", "magiclampEnabled"))
             kdeg = self._ini(cfg / "kdeglobals")
             self.assertFalse(kdeg.has_option("KDE", "AnimationDurationFactor"))
             self.assertEqual(kdeg.get("General", "ColorScheme"), "Dark")
@@ -517,12 +517,12 @@ class TestPerformanceProfile(unittest.TestCase):
             keys = pp.lite_keys(conf)
             self.assertNotIn(("kwinrc", "Plugins", "liquidglassEnabled"), keys)
             self.assertNotIn(("kdeglobals", "KDE", "AnimationDurationFactor"), keys)
-            self.assertIn(("kwinrc", "Plugins", "kwin4_effect_magiclampEnabled"), keys)
+            self.assertIn(("kwinrc", "Plugins", "magiclampEnabled"), keys)
 
             conf.magic_lamp = True
-            pp.save_user_lite(conf, cfg=cfg)
+            pp.save_user_config(conf, cfg=cfg)
             self.assertTrue(pp.load_config(system=system, cfg=cfg).magic_lamp)
-            pp.reset_user_lite(cfg=cfg)
+            pp.reset_user_config(cfg=cfg)
             self.assertFalse(pp.load_config(system=system, cfg=cfg).magic_lamp)
 
     def test_shipped_config_matches_defaults(self) -> None:
@@ -542,15 +542,15 @@ class TestPerformanceProfile(unittest.TestCase):
             base, cfg = Path(tmp) / "state", Path(tmp) / "cfg"
             cfg.mkdir()
             (cfg / "kwinrc").write_text(
-                "[Plugins]\nliquidglassEnabled=true\nshapecornersEnabled=true\n", encoding="utf-8")
+                "[Plugins]\nliquidglassEnabled=true\nkwin4_effect_shapecornersEnabled=true\n", encoding="utf-8")
             conf = pp.PerfConfig()
             pp.apply_lite(conf=conf, base=base, cfg=cfg)
-            self.assertEqual(self._ini(cfg / "kwinrc").get("Plugins", "shapecornersEnabled"), "false")
+            self.assertEqual(self._ini(cfg / "kwinrc").get("Plugins", "kwin4_effect_shapecornersEnabled"), "false")
             # User now keeps rounded corners in Lite: the saved value comes back.
             conf.rounded_corners = True
             pp.apply_lite(conf=conf, base=base, cfg=cfg)
             kwin = self._ini(cfg / "kwinrc")
-            self.assertEqual(kwin.get("Plugins", "shapecornersEnabled"), "true")
+            self.assertEqual(kwin.get("Plugins", "kwin4_effect_shapecornersEnabled"), "true")
             self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "false")
             pp.apply_full(base=base, cfg=cfg)
             self.assertEqual(self._ini(cfg / "kwinrc").get("Plugins", "liquidglassEnabled"), "true")
@@ -601,10 +601,179 @@ class TestPerformanceProfile(unittest.TestCase):
                 kwin = self._ini(Path(env["XDG_CONFIG_HOME"]) / "kwinrc")
                 self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "false")
                 # Lite configured to keep the glass: the glass tool turns it on.
-                pp.save_user_lite(pp.PerfConfig(liquid_glass=True))
+                pp.save_user_config(pp.PerfConfig(liquid_glass=True))
                 glass.apply_glass_settings(opacity=40, reduce_transparency=False, reconfigure=False)
                 kwin = self._ini(Path(env["XDG_CONFIG_HOME"]) / "kwinrc")
                 self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "true")
+
+
+class TestBatteryLite(unittest.TestCase):
+    def _supply(self, root: Path, name: str, **attrs: str) -> None:
+        d = root / name
+        d.mkdir(parents=True)
+        for k, v in attrs.items():
+            (d / k).write_text(v + "\n", encoding="utf-8")
+
+    def test_power_state(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(pp.power_state(root), (None, None))  # desktop: no battery
+            self._supply(root, "AC", type="Mains", online="0")
+            self._supply(root, "BAT0", type="Battery", capacity="24", status="Discharging")
+            self._supply(root, "hidpp_battery_0", type="Battery", scope="Device", capacity="5")
+            self.assertEqual(pp.power_state(root), (True, 24))  # mouse battery ignored
+            (root / "AC" / "online").write_text("1\n", encoding="utf-8")
+            self.assertEqual(pp.power_state(root), (False, 24))
+
+    def test_battery_lite_starts_and_ends(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            base, cfg = Path(tmp) / "state", Path(tmp) / "cfg"
+            cfg.mkdir()
+            (cfg / "kwinrc").write_text("[Plugins]\nliquidglassEnabled=true\n", encoding="utf-8")
+            conf = pp.PerfConfig(battery_below_percent=30)
+            pp.save_profile("full", base)
+
+            self.assertIsNone(pp.update_battery_lite(True, 50, conf=conf, base=base, cfg=cfg))
+            self.assertEqual(pp.update_battery_lite(True, 30, conf=conf, base=base, cfg=cfg), "lite")
+            self.assertTrue(pp.is_lite(base))
+            self.assertEqual(pp.current_profile(base), "full")  # the user's choice is unchanged
+            self.assertEqual(self._get(cfg, "liquidglassEnabled"), "false")
+            self.assertIsNone(pp.update_battery_lite(True, 25, conf=conf, base=base, cfg=cfg))
+
+            self.assertEqual(pp.update_battery_lite(False, 26, conf=conf, base=base, cfg=cfg), "full")
+            self.assertFalse(pp.is_lite(base))
+            self.assertEqual(self._get(cfg, "liquidglassEnabled"), "true")
+
+            # Full chosen during a battery Lite holds until plugged in.
+            pp.update_battery_lite(True, 20, conf=conf, base=base, cfg=cfg)
+            pp.dismiss_battery_lite(base)
+            pp.apply_full(base=base, cfg=cfg)
+            self.assertIsNone(pp.update_battery_lite(True, 15, conf=conf, base=base, cfg=cfg))
+            self.assertFalse(pp.is_lite(base))
+            pp.update_battery_lite(False, 15, conf=conf, base=base, cfg=cfg)
+            self.assertEqual(pp.update_battery_lite(True, 15, conf=conf, base=base, cfg=cfg), "lite")
+
+            # Battery saver off: the battery Lite ends.
+            off = pp.PerfConfig(battery_enabled=False)
+            self.assertEqual(pp.update_battery_lite(True, 15, conf=off, base=base, cfg=cfg), "full")
+
+    def test_chosen_lite_survives_battery_end(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            base, cfg = Path(tmp) / "state", Path(tmp) / "cfg"
+            cfg.mkdir()
+            conf = pp.PerfConfig()
+            pp.update_battery_lite(True, 10, conf=conf, base=base, cfg=cfg)
+            pp.apply_lite(conf=conf, base=base, cfg=cfg)  # the user picks Lite meanwhile
+            self.assertIsNone(pp.update_battery_lite(False, 10, conf=conf, base=base, cfg=cfg))
+            self.assertTrue(pp.is_lite(base))
+            self.assertFalse(pp.battery_lite_active(base))
+
+    def _get(self, cfg: Path, key: str) -> str:
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        cp.optionxform = str
+        cp.read(cfg / "kwinrc", encoding="utf-8")
+        return cp.get("Plugins", key)
+
+
+class TestSystemConfig(unittest.TestCase):
+    def test_defaults_generate_nothing(self) -> None:
+        import system_config as sc
+        shipped = ROOT / "packages" / "layoffos-base" / "files" / "etc" / "layoffos" / "layoffos.conf"
+        self.assertEqual(sc.load(shipped), sc.SystemConfig())
+        self.assertTrue(all(v is None for v in sc.drop_ins(sc.SystemConfig()).values()))
+
+    def test_changed_values_become_drop_ins_and_are_removed_again(self) -> None:
+        import system_config as sc
+        with tempfile.TemporaryDirectory() as tmp:
+            conf_file, etc = Path(tmp) / "layoffos.conf", Path(tmp) / "etc"
+            conf_file.write_text(
+                "[Memory]\nZramPercentOfRam=50\nZramAlgorithm=lz4\nOomPressureLimitPercent=999\n"
+                "ZramMaxGB=abc\n[Journal]\nMaxSizeMB=100  # small disk\n[Updates]\nCheckEveryHours=0\n",
+                encoding="utf-8")
+            conf = sc.load(conf_file)
+            self.assertEqual(conf.oomd_pressure_percent, 99)   # clamped
+            self.assertEqual(conf.zram_max_gb, 8)              # invalid: default
+            self.assertEqual(conf.update_check_hours, 0)
+            changed = sc.write_drop_ins(conf, etc)
+            self.assertEqual(len(changed), 3)
+            zram = (etc / "systemd/zram-generator.conf.d/90-layoffos.conf").read_text(encoding="utf-8")
+            self.assertIn("zram-size = min(ram * 50 / 100, 8192)", zram)
+            self.assertIn("compression-algorithm = lz4", zram)
+            self.assertIn("SystemMaxUse=100M",
+                          (etc / "systemd/journald.conf.d/90-layoffos.conf").read_text(encoding="utf-8"))
+            self.assertIn("ManagedOOMMemoryPressureLimit=99%",
+                          (etc / "systemd/system/user@.service.d/90-layoffos-oomd.conf").read_text(encoding="utf-8"))
+            self.assertEqual(sc.write_drop_ins(conf, etc), [])  # unchanged: nothing rewritten
+            self.assertEqual(len(sc.write_drop_ins(sc.SystemConfig(), etc)), 3)
+            self.assertFalse((etc / "systemd/journald.conf.d/90-layoffos.conf").exists())
+
+    def test_update_check_interval(self) -> None:
+        upd = _load_script("update_check_mod", LIB_DIR / "update-check")
+        import system_config as sc
+        with tempfile.TemporaryDirectory() as tmp:
+            upd.LAST_CHECK = Path(tmp) / "last"
+            with mock.patch.object(sc, "load", return_value=sc.SystemConfig(update_check_hours=6)):
+                self.assertTrue(upd.due(now=100_000))          # never checked
+                upd.LAST_CHECK.write_text("100000\n", encoding="utf-8")
+                self.assertFalse(upd.due(now=100_000 + 3 * 3600))
+                self.assertTrue(upd.due(now=100_000 + 6 * 3600))
+            with mock.patch.object(sc, "load", return_value=sc.SystemConfig(update_check_hours=0)):
+                self.assertFalse(upd.due(now=10**9))
+
+
+class TestInstallerAndEffects(unittest.TestCase):
+    def test_install_profile_minimal_removes_one_package_at_a_time(self) -> None:
+        import subprocess
+        script = LIB_DIR / "install-profile"
+        with tempfile.TemporaryDirectory() as tmp:
+            root, bindir, log = Path(tmp) / "root", Path(tmp) / "bin", Path(tmp) / "log"
+            (root / "var/lib/pacman/local").mkdir(parents=True)
+            bindir.mkdir()
+            # Fake pacman: kate and discover are installed; removing discover fails.
+            (bindir / "pacman").write_text(
+                "#!/bin/sh\necho \"$*\" >> " + str(log) + "\n"
+                "case \"$*\" in *-Qq\\ kate|*-Qq\\ discover) exit 0;; *-Qq*) exit 1;; *-Rns*discover) exit 1;; esac\n"
+                "exit 0\n", encoding="utf-8")
+            (bindir / "pacman").chmod(0o755)
+            env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+            res = subprocess.run(["bash", str(script), "minimal", str(root)], env=env,
+                                 capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0)
+            calls = log.read_text(encoding="utf-8").splitlines()
+            removes = [c for c in calls if "-Rns" in c]
+            self.assertEqual(removes, [f"--root {root} -Rns --noconfirm kate",
+                                       f"--root {root} -Rns --noconfirm discover"])
+            self.assertIn("kept discover", res.stdout)
+            # Not an installed system: does nothing, still succeeds.
+            res = subprocess.run(["bash", str(script), "minimal", str(Path(tmp) / "nope")], env=env,
+                                 capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0)
+
+    def test_kwin_plugin_keys_use_real_plugin_ids(self) -> None:
+        """KWin ignores [Plugins] keys whose ID it does not know. IDs checked
+        against KWin 6.8 (listOfEffects) on 08/12/2026."""
+        known = {
+            "blur", "click-wallpaper-reveal-desktop", "fadingpopups", "magiclamp", "scale",
+            "liquidglass", "mttkde_controlcenter_transition", "mttkde_dock_flush", "overview",
+            "kwin4_effect_shapecorners", "slide", "layoffos-fullscreen-focus",
+        }
+        skel = ROOT / "packages" / "layoffos-base" / "files" / "etc" / "skel" / ".config" / "kwinrc"
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        cp.optionxform = str
+        cp.read(skel, encoding="utf-8")
+        for key in cp.options("Plugins"):
+            self.assertTrue(key.endswith("Enabled"), key)
+            self.assertIn(key[: -len("Enabled")], known)
+        import performance_profile as pp
+        for _f, group, key in pp.CANDIDATE_KEYS:
+            if group == "Plugins":
+                self.assertIn(key[: -len("Enabled")], known)
+        meta = json.loads((ROOT / "packages/layoffos-base/files/usr/share/kwin/scripts/"
+                           "layoffos-fullscreen-focus/metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["KPlugin"]["Id"], "layoffos-fullscreen-focus")
 
 
 if __name__ == "__main__":

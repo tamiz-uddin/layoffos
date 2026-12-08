@@ -29,6 +29,8 @@ depends=(
   'plymouth'
   'mkinitcpio'
   'ttf-inter-static'     # static: provides the "Inter" family the configs request
+  'ttf-jetbrains-mono'   # terminal and code font (7.6 MB)
+  'ttf-nerd-fonts-symbols-mono'  # prompt and file icons for it (2.5 MB)
   'systemd'              # systemd-oomd (out-of-memory handling)
   'power-profiles-daemon'
   'thermald'
@@ -42,7 +44,8 @@ optdepends=(
   'firefox: Golden Gate Firefox defaults'
 )
 backup=('usr/share/sddm/themes/breeze/theme.conf.user'
-        'etc/layoffos/performance.conf')
+        'etc/layoffos/performance.conf'
+        'etc/layoffos/layoffos.conf')
 install=layoffos-base.install
 
 package() {

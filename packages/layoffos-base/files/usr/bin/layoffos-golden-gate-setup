@@ -93,6 +93,18 @@ if [ -e "$DEFER_FLAG" ]; then
     echo "KWin reconfigured once after session sync"
 fi
 
+# Developer profile chosen in the installer without internet: say once how
+# to add the tools, and stop as soon as they are installed.
+PENDING_DEV=/var/lib/layoffos/pending-developer-packages
+DEV_NOTIFIED="$STATE_DIR/layoffos/developer-tools-notified"
+if [ -s "$PENDING_DEV" ] && [ ! -f "$DEV_NOTIFIED" ] \
+   && ! pacman -Qq $(cat "$PENDING_DEV") >/dev/null 2>&1; then
+    notify-send -a "Layoff OS" "Developer tools not installed yet" \
+        "There was no internet connection during installation. Open Developer Setup, or run: sudo pacman -Syu --needed $(tr '\n' ' ' < "$PENDING_DEV")" \
+        >/dev/null 2>&1 || true
+    mkdir -p "$(dirname "$DEV_NOTIFIED")" && touch "$DEV_NOTIFIED"
+fi
+
 if [ ! -f "$MARKER" ]; then
     mkdir -p "$(dirname "$MARKER")"
     touch "$MARKER"

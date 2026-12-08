@@ -21,6 +21,7 @@ STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "layof
 DB = CACHE / "checkup-db"
 SEEN = STATE / "updates-notified"
 PENDING_JSON = STATE / "pending-updates.json"
+LAST_CHECK = STATE / "update-last-check"
 REPO = "layoffos"
 
 
@@ -55,8 +56,32 @@ def ours() -> set[str]:
     return set(r.stdout.split()) if r.returncode == 0 else set()
 
 
+def due(now: float | None = None) -> bool:
+    """The hourly timer runs this; check only as often as layoffos.conf says."""
+    sys.path.insert(0, "/usr/lib/layoffos")
+    try:
+        import system_config
+        hours = system_config.load().update_check_hours
+    except ImportError:
+        hours = 1
+    if hours <= 0:
+        return False
+    now = time.time() if now is None else now
+    try:
+        last = float(LAST_CHECK.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return True
+    # A few minutes of slack: the timer itself wanders by up to 5 minutes.
+    return now - last >= hours * 3600 - 600
+
+
 def main() -> int:
+    if not due():
+        return 0
     lines = pending()
+    if lines is not None:
+        STATE.mkdir(parents=True, exist_ok=True)
+        LAST_CHECK.write_text(f"{time.time():.0f}\n", encoding="utf-8")
     if lines is None:
         return 0
     if not lines:

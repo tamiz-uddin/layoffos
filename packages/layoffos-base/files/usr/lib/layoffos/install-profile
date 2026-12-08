@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Layoff OS installer profile, run by Calamares (contextualprocess) from the
+# live system against the installed system mounted at ROOT.
+#
+#   install-profile minimal   ROOT   remove apps and services many people never use
+#   install-profile standard  ROOT   keep everything (nothing to do)
+#   install-profile developer ROOT   add compilers and build tools (needs internet)
+#
+# Never fails the installation: a step that cannot be done is logged, and for
+# developer tools the user is told at first login how to add them.
+set -u
+
+PROFILE="${1:-standard}"
+ROOT="${2:-}"
+
+# Apps and background services that Minimal removes (~100 MB with their
+# dependencies). Nothing here is used by Layoff OS itself or by the dock.
+MINIMAL_REMOVE=(
+    kate                  # text editor (KWrite-like); Konsole editors remain
+    discover flatpak-kcm  # software centre; pacman/yay and the updater remain
+    plasma-systemmonitor  # system monitor app
+    plasma-vault          # encrypted vaults
+    plasma-firewall       # firewall settings page
+    plasma-thunderbolt    # Thunderbolt device settings (and the bolt daemon)
+    print-manager         # printer settings
+    btop                  # terminal system monitor
+)
+
+# What Developer adds.
+DEVELOPER_ADD=(base-devel)
+
+if [ -z "$ROOT" ] || [ ! -d "$ROOT/var/lib/pacman/local" ]; then
+    echo "install-profile: '$ROOT' is not an installed system root" >&2
+    exit 0
+fi
+
+case "$PROFILE" in
+    minimal)
+        for pkg in "${MINIMAL_REMOVE[@]}"; do
+            pacman --root "$ROOT" -Qq "$pkg" >/dev/null 2>&1 || continue
+            # One at a time: a package another one needs is kept, the rest go.
+            pacman --root "$ROOT" -Rns --noconfirm "$pkg" \
+                || echo "install-profile: kept $pkg (another package needs it)"
+        done
+        ;;
+    developer)
+        # Installing new packages needs current package databases, and a
+        # refresh without an upgrade would be a partial upgrade, so this
+        # upgrades the new system too. The live system has the network and
+        # the initialised keyring; packages are cached in the new system.
+        if ! timeout 1500 pacman --root "$ROOT" --cachedir "$ROOT/var/cache/pacman/pkg" \
+                -Syu --needed --noconfirm "${DEVELOPER_ADD[@]}"; then
+            echo "install-profile: developer tools not installed; the user is told at first login" >&2
+            mkdir -p "$ROOT/var/lib/layoffos"
+            printf '%s\n' "${DEVELOPER_ADD[@]}" > "$ROOT/var/lib/layoffos/pending-developer-packages"
+        fi
+        ;;
+    standard|"") ;;
+    *) echo "install-profile: unknown profile '$PROFILE'" >&2 ;;
+esac
+exit 0

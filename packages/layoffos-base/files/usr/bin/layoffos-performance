@@ -9,16 +9,23 @@
   layoffos-performance --status  print lite, full or undecided
   layoffos-performance --config  print the settings in effect, as JSON
   layoffos-performance --query skip-widgets   print true or false
+  layoffos-performance --watch-power   switch Lite on and off with the battery
+                                       (run by layoffos-power-watch.service)
 """
 from __future__ import annotations
 
 import json
+import selectors
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/layoffos")
-from kconfig_io import kwin_reconfigure  # noqa: E402
+from kconfig_io import kwin_reconfigure, read_ini, write_kde_entries  # noqa: E402
 import performance_profile as pp  # noqa: E402
+
+FULLSCREEN_SCRIPT_KEY = ("Plugins", "layoffos-fullscreen-focusEnabled")
 
 
 def _notify(title: str, body: str) -> None:
@@ -40,10 +47,90 @@ def _lite(reason: str = "", *, notify: bool = True) -> None:
 
 
 def _full(*, notify: bool = True) -> None:
+    if pp.battery_lite_active() and pp.current_profile() != "lite":
+        pp.dismiss_battery_lite()
     if pp.apply_full():
         kwin_reconfigure()
     if notify:
         _notify("Full mode on", "All Golden Gate effects are on.")
+
+
+def _reapply_lite() -> None:
+    """Lite settings changed while Lite is on: apply them, keeping how Lite was entered."""
+    if pp.is_lite() and pp.apply_lite(remember=pp.current_profile() == "lite"):
+        kwin_reconfigure()
+
+
+def _kwinrc() -> Path:
+    return pp.config_dir() / "kwinrc"
+
+
+def fullscreen_focus_enabled() -> bool:
+    cp = read_ini(_kwinrc())
+    group, key = FULLSCREEN_SCRIPT_KEY
+    return cp.get(group, key, fallback="true").strip().lower() == "true"
+
+
+def set_fullscreen_focus(on: bool) -> None:
+    """Turn the KWin script that pauses glass effects for fullscreen apps on or off."""
+    group, key = FULLSCREEN_SCRIPT_KEY
+    write_kde_entries(_kwinrc(), [(group, key, "true" if on else "false")])
+    method = "start" if on else "unloadScript"
+    args = [] if on else ["layoffos-fullscreen-focus"]
+    try:
+        subprocess.run(["qdbus6", "org.kde.KWin", "/Scripting", f"org.kde.kwin.Scripting.{method}", *args],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=8)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def _evaluate_power() -> None:
+    on_battery, percent = pp.power_state()
+    result = pp.update_battery_lite(on_battery, percent)
+    if result == "lite":
+        kwin_reconfigure()
+        _notify("Battery saver: Lite on",
+                f"Battery at {percent}%. Heavy visual effects are off until you plug in. "
+                "Choose Full in Layoff OS Performance to keep them on.")
+    elif result == "full":
+        kwin_reconfigure()
+        _notify("Effects back on", "Plugged in or charged: all Golden Gate effects are on again.")
+
+
+def _watch_power() -> int:
+    """Follow UPower's change signals (no polling while nothing changes).
+
+    A burst of signals is handled once, 2 s after it starts. Without UPower
+    or gdbus, the battery is checked every 2 minutes instead.
+    """
+    _evaluate_power()
+    while True:
+        try:
+            proc = subprocess.Popen(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.UPower"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError:
+            proc = None
+        if proc is None or proc.stdout is None:
+            time.sleep(120)
+            _evaluate_power()
+            continue
+        sel = selectors.DefaultSelector()
+        sel.register(proc.stdout, selectors.EVENT_READ)
+        due: float | None = None
+        while True:
+            # Re-check every 5 minutes as well, in case a change sent no signal.
+            timeout = 300.0 if due is None else max(0.0, due - time.monotonic())
+            if sel.select(timeout):
+                if not proc.stdout.readline():
+                    break  # gdbus ended (UPower restarted): start it again
+                if due is None:
+                    due = time.monotonic() + 2.0
+                continue
+            _evaluate_power()
+            due = None
+        sel.close()
+        proc.wait()
+        time.sleep(5)
 
 
 def _launch_gui() -> int:
@@ -51,7 +138,7 @@ def _launch_gui() -> int:
     from glass_ui import GlassWindow, make_glass_card, make_header
 
     app = QApplication(sys.argv)
-    win = GlassWindow("Performance — Layoff OS", 480, 560)
+    win = GlassWindow("Performance — Layoff OS", 500, 720)
     root = QVBoxLayout(win)
     root.setContentsMargins(20, 18, 20, 18)
     root.setSpacing(12)
@@ -94,6 +181,21 @@ def _launch_gui() -> int:
     ll.addLayout(speed_row)
     root.addWidget(lite_card)
 
+    # --- Battery and fullscreen ---
+    extra_card, el = make_glass_card()
+    battery_cb = QCheckBox("On battery, switch to Lite at or below:")
+    el.addWidget(battery_cb)
+    battery_row = QHBoxLayout()
+    battery_btns: list[tuple[int, QPushButton]] = []
+    for text, val in (("20%", 20), ("30%", 30), ("50%", 50), ("Always", 100)):
+        b = QPushButton(text)
+        battery_row.addWidget(b)
+        battery_btns.append((val, b))
+    el.addLayout(battery_row)
+    fullscreen_cb = QCheckBox("Pause glass effects while an app is fullscreen (games, video)")
+    el.addWidget(fullscreen_cb)
+    root.addWidget(extra_card)
+
     # --- Automatic choice (system-wide, read only here) ---
     auto_card, al = make_glass_card()
     auto_lbl = QLabel()
@@ -112,6 +214,7 @@ def _launch_gui() -> int:
     root.addLayout(footer)
 
     speed = {"value": 0.5}
+    battery = {"value": 30}
 
     def _highlight(btn: QPushButton, on: bool) -> None:
         btn.setObjectName("PrimaryButton" if on else "")
@@ -122,12 +225,20 @@ def _launch_gui() -> int:
         for val, b in speed_btns:
             _highlight(b, abs(val - speed["value"]) < 0.01)
 
+    def _show_battery() -> None:
+        for val, b in battery_btns:
+            _highlight(b, val == battery["value"] and battery_cb.isChecked())
+            b.setEnabled(battery_cb.isChecked())
+
     def _load() -> None:
         conf = pp.load_config()
-        profile = pp.current_profile() or "full"
-        mode_lbl.setText(f"Current mode: {'Lite' if profile == 'lite' else 'Full'}")
-        _highlight(btn_lite, profile == "lite")
-        _highlight(btn_full, profile != "lite")
+        lite_now = pp.is_lite()
+        if pp.battery_lite_active() and pp.current_profile() != "lite":
+            mode_lbl.setText("Current mode: Lite (battery saver, until you plug in)")
+        else:
+            mode_lbl.setText(f"Current mode: {'Lite' if lite_now else 'Full'}")
+        _highlight(btn_lite, lite_now)
+        _highlight(btn_full, not lite_now)
         boxes["liquid_glass"].setChecked(not conf.liquid_glass)
         boxes["rounded_corners"].setChecked(not conf.rounded_corners)
         boxes["magic_lamp"].setChecked(not conf.magic_lamp)
@@ -135,6 +246,10 @@ def _launch_gui() -> int:
         boxes["skip_desktop_widgets"].setChecked(conf.skip_desktop_widgets)
         speed["value"] = conf.animation_duration
         _show_speed()
+        battery_cb.setChecked(conf.battery_enabled)
+        battery["value"] = conf.battery_below_percent
+        _show_battery()
+        fullscreen_cb.setChecked(fullscreen_focus_enabled())
         if conf.auto_enabled:
             render = ", or no graphics acceleration" if conf.detect_software_rendering else ""
             auto_lbl.setText(
@@ -152,22 +267,26 @@ def _launch_gui() -> int:
         conf.control_center_dock_animations = not boxes["control_center_dock_animations"].isChecked()
         conf.skip_desktop_widgets = boxes["skip_desktop_widgets"].isChecked()
         conf.animation_duration = speed["value"]
+        conf.battery_enabled = battery_cb.isChecked()
+        conf.battery_below_percent = battery["value"]
         return conf
 
     def _apply() -> None:
-        pp.save_user_lite(_conf_from_ui())
-        if pp.is_lite():
-            _lite(notify=False)
+        pp.save_user_config(_conf_from_ui())
+        if fullscreen_cb.isChecked() != fullscreen_focus_enabled():
+            set_fullscreen_focus(fullscreen_cb.isChecked())
+        _reapply_lite()
+        _evaluate_power()
         _load()
 
     def _reset() -> None:
-        pp.reset_user_lite()
-        if pp.is_lite():
-            _lite(notify=False)
+        pp.reset_user_config()
+        _reapply_lite()
+        _evaluate_power()
         _load()
 
     def _set_mode(lite: bool) -> None:
-        pp.save_user_lite(_conf_from_ui())
+        pp.save_user_config(_conf_from_ui())
         if lite:
             _lite(notify=False)
         else:
@@ -177,6 +296,14 @@ def _launch_gui() -> int:
     def _set_speed(val: float) -> None:
         speed["value"] = val
         _show_speed()
+
+    def _set_battery(val: int) -> None:
+        battery["value"] = val
+        _show_battery()
+
+    for val, b in battery_btns:
+        b.clicked.connect(lambda _c=False, v=val: _set_battery(v))
+    battery_cb.toggled.connect(lambda _c: _show_battery())
 
     for val, b in speed_btns:
         b.clicked.connect(lambda _c=False, v=val: _set_speed(v))
@@ -197,6 +324,8 @@ def main(argv: list[str]) -> int:
     if cmd in ("--status", "status"):
         print(pp.current_profile() or "undecided")
         return 0
+    if cmd == "--watch-power":
+        return _watch_power()
     if cmd == "--config":
         print(json.dumps(pp.config_as_dict(pp.load_config()), indent=2))
         return 0

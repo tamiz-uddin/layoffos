@@ -50,7 +50,7 @@ class UpdaterWindow(GlassWindow):
 
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
-        self.output.setFont(QFont("JetBrainsMono Nerd Font Mono", 10))
+        self.output.setFont(QFont("JetBrains Mono", 10))
         cl.addWidget(self.output)
         layout.addWidget(card)
 

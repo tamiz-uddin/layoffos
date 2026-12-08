@@ -9,9 +9,10 @@ What Lite does, and when a device gets it automatically, is set in
 /etc/layoffos/performance.conf. A user's own ~/.config/layoffos/performance.conf
 can change the [Lite] section for that user (the Performance window writes it).
 
-The profile is stored per user in $XDG_STATE_HOME/layoffos/performance. Other
-Layoff OS scripts call is_lite() and lite_keys() so they do not switch the
-effects back on.
+The profile is stored per user in $XDG_STATE_HOME/layoffos/performance. On a
+laptop, Lite can also switch on by itself while the battery is low ([Battery]);
+that is temporary and marked by the file battery-lite next to it. Other Layoff
+OS scripts call is_lite() and lite_keys() so they do not switch effects back on.
 """
 from __future__ import annotations
 
@@ -44,6 +45,9 @@ class PerfConfig:
     # KDE AnimationDurationFactor in Lite: 1.0 unchanged, 0.5 twice as fast, 0 none.
     animation_duration: float = 0.5
     skip_desktop_widgets: bool = True
+    # [Battery]: Lite while on battery at or below this charge (100 = always on battery).
+    battery_enabled: bool = True
+    battery_below_percent: int = 30
 
 
 # (section, ini key, dataclass field) for every config file key.
@@ -58,14 +62,18 @@ _KEYS: tuple[tuple[str, str, str], ...] = (
     ("Lite", "ControlCenterAndDockAnimations", "control_center_dock_animations"),
     ("Lite", "AnimationDuration", "animation_duration"),
     ("Lite", "SkipDesktopWidgets", "skip_desktop_widgets"),
+    ("Battery", "Enabled", "battery_enabled"),
+    ("Battery", "BelowPercent", "battery_below_percent"),
 )
+# Sections a user's own file may set.
+USER_SECTIONS: tuple[str, ...] = ("Lite", "Battery")
 
 # Every KDE key Lite can manage: (file, group, key).
 _EFFECT_KEYS: tuple[tuple[str, str, str, str], ...] = (
     # (file, group, key, PerfConfig field that keeps it on)
     ("kwinrc", "Plugins", "liquidglassEnabled", "liquid_glass"),
-    ("kwinrc", "Plugins", "shapecornersEnabled", "rounded_corners"),
-    ("kwinrc", "Plugins", "kwin4_effect_magiclampEnabled", "magic_lamp"),
+    ("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled", "rounded_corners"),
+    ("kwinrc", "Plugins", "magiclampEnabled", "magic_lamp"),
     ("kwinrc", "Plugins", "mttkde_controlcenter_transitionEnabled", "control_center_dock_animations"),
     ("kwinrc", "Plugins", "mttkde_dock_flushEnabled", "control_center_dock_animations"),
 )
@@ -112,6 +120,8 @@ def _apply_conf(conf: PerfConfig, cp: configparser.ConfigParser, sections: tuple
             val = max(0.0, min(1.0, float(val)))
         elif field == "min_ram_gb":
             val = max(0.0, float(val))
+        elif field == "battery_below_percent":
+            val = max(1, min(100, int(val)))
         setattr(conf, field, val)
 
 
@@ -120,27 +130,28 @@ def user_config_path(cfg: Path | None = None) -> Path:
 
 
 def load_config(*, system: Path | None = None, cfg: Path | None = None) -> PerfConfig:
-    """System defaults, then the user's [Lite] choices on top."""
+    """System defaults, then the user's [Lite] and [Battery] choices on top."""
     conf = PerfConfig()
-    _apply_conf(conf, _read_conf(system or SYSTEM_CONFIG), ("Auto", "Lite"))
-    _apply_conf(conf, _read_conf(user_config_path(cfg)), ("Lite",))
+    _apply_conf(conf, _read_conf(system or SYSTEM_CONFIG), ("Auto",) + USER_SECTIONS)
+    _apply_conf(conf, _read_conf(user_config_path(cfg)), USER_SECTIONS)
     return conf
 
 
-def save_user_lite(conf: PerfConfig, *, cfg: Path | None = None) -> None:
-    """Write the user's [Lite] choices to ~/.config/layoffos/performance.conf."""
+def save_user_config(conf: PerfConfig, *, cfg: Path | None = None) -> None:
+    """Write the user's [Lite] and [Battery] choices to ~/.config/layoffos/performance.conf."""
     cp = configparser.ConfigParser(interpolation=None)
     cp.optionxform = str
-    cp.add_section("Lite")
     for section, key, field in _KEYS:
-        if section != "Lite":
+        if section not in USER_SECTIONS:
             continue
+        if not cp.has_section(section):
+            cp.add_section(section)
         val = getattr(conf, field)
-        cp.set("Lite", key, ("true" if val else "false") if isinstance(val, bool) else f"{val:g}")
+        cp.set(section, key, ("true" if val else "false") if isinstance(val, bool) else f"{val:g}")
     atomic_write_ini(user_config_path(cfg), cp)
 
 
-def reset_user_lite(*, cfg: Path | None = None) -> None:
+def reset_user_config(*, cfg: Path | None = None) -> None:
     try:
         user_config_path(cfg).unlink()
     except OSError:
@@ -178,8 +189,13 @@ def current_profile(base: Path | None = None) -> str | None:
     return value if value in ("lite", "full") else None
 
 
+def battery_lite_active(base: Path | None = None) -> bool:
+    return (state_dir(base) / "battery-lite").exists()
+
+
 def is_lite(base: Path | None = None) -> bool:
-    return current_profile(base) == "lite"
+    """Lite is in effect: chosen by the user, or switched on for a low battery."""
+    return current_profile(base) == "lite" or battery_lite_active(base)
 
 
 def save_profile(profile: str, base: Path | None) -> None:
@@ -213,11 +229,19 @@ def _load_prev(prev_file: Path) -> dict[str, str | None] | None:
     return data if isinstance(data, dict) else None
 
 
-def apply_lite(*, conf: PerfConfig | None = None, base: Path | None = None, cfg: Path | None = None) -> bool:
+def apply_lite(
+    *,
+    conf: PerfConfig | None = None,
+    base: Path | None = None,
+    cfg: Path | None = None,
+    remember: bool = True,
+) -> bool:
     """Switch to Lite, or re-apply it after its configuration changed.
 
     The first switch saves every value Lite may replace. Keys the current
-    configuration keeps on get their saved value back. Returns True if a file changed.
+    configuration keeps on get their saved value back. remember=False is the
+    temporary battery Lite: the user's chosen profile stays as it is.
+    Returns True if a file changed.
     """
     conf = conf or load_config(cfg=cfg)
     cfg = cfg or config_dir()
@@ -243,22 +267,33 @@ def apply_lite(*, conf: PerfConfig | None = None, base: Path | None = None, cfg:
             value = prev[state_key]
         by_file.setdefault(name, []).append((group, key, value))
     changed = _apply(by_file, cfg)
-    save_profile("lite", base)
+    if remember:
+        save_profile("lite", base)
+    else:
+        (state_dir(base) / "battery-lite").touch()
     return changed
 
 
-def apply_full(*, base: Path | None = None, cfg: Path | None = None, skel: Path | None = None) -> bool:
+def apply_full(
+    *,
+    base: Path | None = None,
+    cfg: Path | None = None,
+    skel: Path | None = None,
+    remember: bool = True,
+) -> bool:
     """Switch to Full: restore the values Lite replaced.
 
     Without saved values (state lost while in Lite) the Layoff OS defaults
     from /etc/skel are used. Already in Full, nothing is touched.
+    remember=False ends a battery Lite without recording a choice.
     """
     cfg = cfg or config_dir()
     skel = skel or Path("/etc/skel/.config")
     prev_file = state_dir(base) / "performance-prev.json"
     prev = _load_prev(prev_file)
     if prev is None and not is_lite(base):
-        save_profile("full", base)
+        if remember:
+            save_profile("full", base)
         return False
 
     by_file: dict[str, list[tuple[str, str, str | None]]] = {}
@@ -271,11 +306,13 @@ def apply_full(*, base: Path | None = None, cfg: Path | None = None, skel: Path 
             value = skel_cp.get(group, key) if skel_cp.has_option(group, key) else None
         by_file.setdefault(name, []).append((group, key, value))
     changed = _apply(by_file, cfg)
-    try:
-        prev_file.unlink()
-    except OSError:
-        pass
-    save_profile("full", base)
+    for f in (prev_file, state_dir(base) / "battery-lite"):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    if remember:
+        save_profile("full", base)
     return changed
 
 
@@ -330,3 +367,85 @@ def detect_low_end(
 
 def config_as_dict(conf: PerfConfig) -> dict[str, object]:
     return {f.name: getattr(conf, f.name) for f in fields(conf)}
+
+
+# --- Battery -----------------------------------------------------------------
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def power_state(sysfs: Path = Path("/sys/class/power_supply")) -> tuple[bool | None, int | None]:
+    """(on battery, battery charge in %), or (None, None) without a system battery.
+
+    Batteries of devices such as mice (scope=Device) are ignored.
+    """
+    try:
+        entries = sorted(sysfs.iterdir())
+    except OSError:
+        return None, None
+    ac_online: bool | None = None
+    charges: list[int] = []
+    discharging = False
+    for d in entries:
+        if _read_text(d / "scope") == "Device":
+            continue
+        kind = _read_text(d / "type")
+        if kind == "Battery":
+            cap = _read_text(d / "capacity")
+            if cap.isdigit():
+                charges.append(int(cap))
+            if _read_text(d / "status") == "Discharging":
+                discharging = True
+        elif kind in ("Mains", "USB"):
+            if _read_text(d / "online") == "1":
+                ac_online = True
+            elif ac_online is None:
+                ac_online = False
+    if not charges:
+        return None, None
+    on_battery = (not ac_online) if ac_online is not None else discharging
+    return on_battery, round(sum(charges) / len(charges))
+
+
+def battery_wants_lite(conf: PerfConfig, on_battery: bool | None, percent: int | None) -> bool:
+    return bool(conf.battery_enabled and on_battery and percent is not None
+                and percent <= conf.battery_below_percent)
+
+
+def dismiss_battery_lite(base: Path | None = None) -> None:
+    """The user chose Full during a battery Lite: do not switch again until plugged in."""
+    d = state_dir(base)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "battery-lite-dismissed").touch()
+
+
+def update_battery_lite(
+    on_battery: bool | None,
+    percent: int | None,
+    *,
+    conf: PerfConfig | None = None,
+    base: Path | None = None,
+    cfg: Path | None = None,
+) -> str | None:
+    """Start or end the temporary battery Lite. Returns "lite", "full" or None (no change)."""
+    conf = conf or load_config(cfg=cfg)
+    dismissed = state_dir(base) / "battery-lite-dismissed"
+    if on_battery is False and dismissed.exists():
+        dismissed.unlink()
+    want = battery_wants_lite(conf, on_battery, percent) and not dismissed.exists()
+
+    if want and not is_lite(base):
+        apply_lite(conf=conf, base=base, cfg=cfg, remember=False)
+        return "lite"
+    if not want and battery_lite_active(base):
+        if current_profile(base) == "lite":
+            # The user chose Lite meanwhile: keep it, just drop the battery mark.
+            (state_dir(base) / "battery-lite").unlink()
+            return None
+        apply_full(base=base, cfg=cfg, remember=False)
+        return "full"
+    return None

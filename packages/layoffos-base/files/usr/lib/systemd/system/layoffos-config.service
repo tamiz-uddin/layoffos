@@ -1,0 +1,6 @@
+[Unit]
+Description=Apply Layoff OS system settings (/etc/layoffos/layoffos.conf)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/layoffos-config apply

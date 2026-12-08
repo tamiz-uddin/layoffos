@@ -1,0 +1,16 @@
+[Unit]
+Description=Layoff OS battery saver: Lite while the battery is low
+Documentation=file:///etc/layoffos/performance.conf
+PartOf=graphical-session.target
+After=graphical-session.target
+# Desktops have no battery: nothing to watch.
+ConditionPathExistsGlob=/sys/class/power_supply/BAT*
+
+[Service]
+ExecStart=/usr/bin/layoffos-performance --watch-power
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Layoff OS system settings (/etc/layoffos/layoffos.conf).
+
+  layoffos-config show    print the settings in effect, as JSON
+  layoffos-config apply   apply the file (as root; runs by itself when it is saved)
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/layoffos")
+import system_config as sc  # noqa: E402
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "show"
+    if cmd == "show":
+        print(json.dumps(sc.as_dict(sc.load()), indent=2))
+        return 0
+    if cmd == "apply":
+        if os.geteuid() != 0:
+            print("layoffos-config apply must run as root: sudo layoffos-config apply", file=sys.stderr)
+            return 1
+        changed = sc.write_drop_ins(sc.load())
+        for rel in changed:
+            print(f"updated /etc/{rel}")
+        for note in sc.activate(changed):
+            print(note)
+        if not changed:
+            print("nothing to change")
+        return 0
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

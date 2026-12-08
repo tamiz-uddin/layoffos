@@ -11,7 +11,9 @@ bootmodes=('bios.syslinux'
            'uefi.systemd-boot')
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
-airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '10' '-b' '1M')
+# zstd 19: a smaller image than level 10, decompressed just as fast at boot.
+# (xz is smaller still but slow to read on low-end machines.)
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19' '-b' '1M')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/etc/sudoers.d/liveuser"]="0:0:440"
