@@ -935,7 +935,10 @@ class TestHardwareDrivers(unittest.TestCase):
             self.assertFalse(hd.drop_kms_hook(conf))
 
     def test_installer_runs_drivers_before_initramfs(self) -> None:
-        import yaml  # noqa: F401 - skip below when PyYAML is missing
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
         cal = ROOT / "profile/airootfs/etc/calamares"
         settings = yaml.safe_load((cal / "settings.conf").read_text())
         execs = [m for step in settings["sequence"] if "exec" in step for m in step["exec"]]
