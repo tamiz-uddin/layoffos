@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/layoffos")
 from kconfig_io import kwin_reconfigure, read_ini, write_kde_entries  # noqa: E402
+from performance_profile import is_lite, lite_keys, load_config  # noqa: E402
 
 MANAGED_INI: dict[str, tuple[tuple[str, str], ...]] = {
     "kwinrc": (
@@ -111,6 +112,8 @@ def sync_user_configs(
     managed_ini = state["managed_ini"]
     managed_files = state["managed_files"]
     changed: list[str] = []
+    # Lite mode owns some of these keys; do not switch its effects back on.
+    lite = lite_keys(load_config(cfg=cfg)) if is_lite(sdir) else frozenset()
 
     for rel in MANAGED_FILES:
         src = skel / rel
@@ -143,6 +146,8 @@ def sync_user_configs(
 
         for section, option in keys:
             if not skel_cp.has_option(section, option):
+                continue
+            if (rel_name, section, option) in lite:
                 continue
             skel_val = skel_cp.get(section, option)
             state_key = f"{rel_name}::{section}::{option}"

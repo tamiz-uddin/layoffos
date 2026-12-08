@@ -40,7 +40,7 @@ systemctl enable NetworkManager.service
 systemctl enable iwd.service
 systemctl enable bluetooth.service
 systemctl enable systemd-timesyncd.service
-systemctl enable earlyoom.service
+systemctl enable systemd-oomd.service
 systemctl enable power-profiles-daemon.service
 systemctl enable thermald.service
 systemctl disable NetworkManager-wait-online.service || true

@@ -11,7 +11,15 @@ post_install() {
 
   # Ensure system optimization services/timers are enabled on both fresh
   # installs and upgraded machines.
-  for unit in earlyoom.service power-profiles-daemon.service thermald.service fstrim.timer paccache.timer; do
+  # systemd-oomd replaced earlyoom: it acts on memory pressure per app instead
+  # of a free-memory threshold. Switch earlyoom off once on machines that
+  # had it from an earlier Layoff OS; after that it is the user's choice.
+  if [ ! -e /var/lib/layoffos/oomd-migrated ]; then
+    systemctl disable --now earlyoom.service >/dev/null 2>&1 || true
+    mkdir -p /var/lib/layoffos && touch /var/lib/layoffos/oomd-migrated
+  fi
+
+  for unit in systemd-oomd.service power-profiles-daemon.service thermald.service fstrim.timer paccache.timer; do
     systemctl enable "$unit" >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then
       systemctl start "$unit" >/dev/null 2>&1 || true

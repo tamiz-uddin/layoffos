@@ -73,6 +73,13 @@ def write_kde_entries(path: Path, entries: list[Entry]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if shutil.which("kwriteconfig6"):
         failed = [e for e in entries if not _kwriteconfig(path, *e)]
+        # kwriteconfig6 --delete has been seen to exit 0 and leave a kdeglobals
+        # key in place (not reproducible on demand). Check every deletion and
+        # finish the ones that did not happen with the fallback below.
+        deletes = [e for e in entries if e[2] is None and e not in failed]
+        if deletes:
+            after = read_ini(path)
+            failed += [e for e in deletes if after.has_option(e[0], e[1])]
         if not failed:
             return
         entries = failed

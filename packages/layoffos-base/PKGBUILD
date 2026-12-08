@@ -29,7 +29,7 @@ depends=(
   'plymouth'
   'mkinitcpio'
   'ttf-inter-static'     # static: provides the "Inter" family the configs request
-  'earlyoom'
+  'systemd'              # systemd-oomd (out-of-memory handling)
   'power-profiles-daemon'
   'thermald'
   'zram-generator'
@@ -41,7 +41,8 @@ optdepends=(
   'psmisc: fuser, used by layoffos-dropshelf'
   'firefox: Golden Gate Firefox defaults'
 )
-backup=('usr/share/sddm/themes/breeze/theme.conf.user')
+backup=('usr/share/sddm/themes/breeze/theme.conf.user'
+        'etc/layoffos/performance.conf')
 install=layoffos-base.install
 
 package() {

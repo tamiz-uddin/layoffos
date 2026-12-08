@@ -430,5 +430,182 @@ class TestAppsAndPillStatus(unittest.TestCase):
         self.assertIn("usermod -aG docker tamiz", cmd)
 
 
+class TestPerformanceProfile(unittest.TestCase):
+    def _ini(self, path: Path) -> configparser.ConfigParser:
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        cp.optionxform = str
+        cp.read(path, encoding="utf-8")
+        return cp
+
+    def test_lite_then_full_restores_previous_values(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            base, cfg = Path(tmp) / "state", Path(tmp) / "cfg"
+            cfg.mkdir()
+            (cfg / "kwinrc").write_text(
+                "[Plugins]\nliquidglassEnabled=true\nshapecornersEnabled=false\n", encoding="utf-8")
+            # AnimationDurationFactor unset before lite: must be removed again by full.
+            (cfg / "kdeglobals").write_text("[General]\nColorScheme=Dark\n", encoding="utf-8")
+
+            self.assertIsNone(pp.current_profile(base))
+            self.assertTrue(pp.apply_lite(base=base, cfg=cfg))
+            self.assertTrue(pp.is_lite(base))
+            kwin = self._ini(cfg / "kwinrc")
+            self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "false")
+            self.assertEqual(kwin.get("Plugins", "kwin4_effect_magiclampEnabled"), "false")
+            self.assertEqual(self._ini(cfg / "kdeglobals").get("KDE", "AnimationDurationFactor"), "0.5")
+            # Applying lite again changes nothing.
+            self.assertFalse(pp.apply_lite(base=base, cfg=cfg))
+
+            # cfg is the user's config dir, as on a real system.
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(cfg)}):
+                self.assertTrue(pp.apply_full(base=base, cfg=cfg, skel=Path(tmp) / "no-skel"))
+            self.assertEqual(pp.current_profile(base), "full")
+            kwin = self._ini(cfg / "kwinrc")
+            self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "true")
+            self.assertEqual(kwin.get("Plugins", "shapecornersEnabled"), "false")
+            self.assertFalse(kwin.has_option("Plugins", "kwin4_effect_magiclampEnabled"))
+            kdeg = self._ini(cfg / "kdeglobals")
+            self.assertFalse(kdeg.has_option("KDE", "AnimationDurationFactor"))
+            self.assertEqual(kdeg.get("General", "ColorScheme"), "Dark")
+
+    def test_delete_that_silently_fails_is_finished_by_fallback(self) -> None:
+        import kconfig_io
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "kdeglobals"
+            f.write_text("[General]\nA=1\n[KDE]\nAnimationDurationFactor=0.5\n", encoding="utf-8")
+            with mock.patch.object(kconfig_io.shutil, "which", return_value="/usr/bin/kwriteconfig6"), \
+                 mock.patch.object(kconfig_io, "_kwriteconfig", return_value=True):
+                kconfig_io.write_kde_entries(f, [("KDE", "AnimationDurationFactor", None)])
+            cp = self._ini(f)
+            self.assertFalse(cp.has_option("KDE", "AnimationDurationFactor"))
+            self.assertEqual(cp.get("General", "A"), "1")
+
+    def test_full_without_saved_values_uses_skel(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            base, cfg, skel = Path(tmp) / "state", Path(tmp) / "cfg", Path(tmp) / "skel"
+            cfg.mkdir()
+            skel.mkdir()
+            (skel / "kwinrc").write_text("[Plugins]\nliquidglassEnabled=true\n", encoding="utf-8")
+            (cfg / "kwinrc").write_text("[Plugins]\nliquidglassEnabled=false\n", encoding="utf-8")
+            # Already in Full: a user's own choices are not reset to skel.
+            self.assertFalse(pp.apply_full(base=base, cfg=cfg, skel=skel))
+            self.assertEqual(self._ini(cfg / "kwinrc").get("Plugins", "liquidglassEnabled"), "false")
+            # In Lite with the saved values lost: skel defaults come back.
+            pp.save_profile("lite", base)
+            pp.apply_full(base=base, cfg=cfg, skel=skel)
+            self.assertEqual(self._ini(cfg / "kwinrc").get("Plugins", "liquidglassEnabled"), "true")
+
+    def test_config_files_system_then_user(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            system, cfg = Path(tmp) / "performance.conf", Path(tmp) / "cfg"
+            system.write_text(
+                "[Auto]\nEnabled=false\nMinRamGB=4  # inline comment\nMinCpuThreads=bogus\n"
+                "[Lite]\nLiquidGlass=true\nAnimationDuration=3\n", encoding="utf-8")
+            (cfg / "layoffos").mkdir(parents=True)
+            (cfg / "layoffos" / "performance.conf").write_text(
+                "[Auto]\nEnabled=true\n[Lite]\nRoundedCorners=yes\n", encoding="utf-8")
+            conf = pp.load_config(system=system, cfg=cfg)
+            self.assertFalse(conf.auto_enabled)       # [Auto] only from the system file
+            self.assertEqual(conf.min_ram_gb, 4.0)
+            self.assertEqual(conf.min_cpu_threads, 3)  # invalid value keeps the default
+            self.assertTrue(conf.liquid_glass)
+            self.assertTrue(conf.rounded_corners)      # user override
+            self.assertEqual(conf.animation_duration, 1.0)  # clamped
+            keys = pp.lite_keys(conf)
+            self.assertNotIn(("kwinrc", "Plugins", "liquidglassEnabled"), keys)
+            self.assertNotIn(("kdeglobals", "KDE", "AnimationDurationFactor"), keys)
+            self.assertIn(("kwinrc", "Plugins", "kwin4_effect_magiclampEnabled"), keys)
+
+            conf.magic_lamp = True
+            pp.save_user_lite(conf, cfg=cfg)
+            self.assertTrue(pp.load_config(system=system, cfg=cfg).magic_lamp)
+            pp.reset_user_lite(cfg=cfg)
+            self.assertFalse(pp.load_config(system=system, cfg=cfg).magic_lamp)
+
+    def test_shipped_config_matches_defaults(self) -> None:
+        import performance_profile as pp
+        shipped = ROOT / "packages" / "layoffos-base" / "files" / "etc" / "layoffos" / "performance.conf"
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(pp.load_config(system=shipped, cfg=Path(tmp)), pp.PerfConfig())
+            raw = configparser.ConfigParser(interpolation=None)
+            raw.optionxform = str
+            raw.read(shipped, encoding="utf-8")
+            listed = {(sec, key) for sec in raw.sections() for key in raw.options(sec)}
+            self.assertEqual(listed, {(sec, key) for sec, key, _ in pp._KEYS})
+
+    def test_lite_reapplied_after_config_change(self) -> None:
+        import performance_profile as pp
+        with tempfile.TemporaryDirectory() as tmp:
+            base, cfg = Path(tmp) / "state", Path(tmp) / "cfg"
+            cfg.mkdir()
+            (cfg / "kwinrc").write_text(
+                "[Plugins]\nliquidglassEnabled=true\nshapecornersEnabled=true\n", encoding="utf-8")
+            conf = pp.PerfConfig()
+            pp.apply_lite(conf=conf, base=base, cfg=cfg)
+            self.assertEqual(self._ini(cfg / "kwinrc").get("Plugins", "shapecornersEnabled"), "false")
+            # User now keeps rounded corners in Lite: the saved value comes back.
+            conf.rounded_corners = True
+            pp.apply_lite(conf=conf, base=base, cfg=cfg)
+            kwin = self._ini(cfg / "kwinrc")
+            self.assertEqual(kwin.get("Plugins", "shapecornersEnabled"), "true")
+            self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "false")
+            pp.apply_full(base=base, cfg=cfg)
+            self.assertEqual(self._ini(cfg / "kwinrc").get("Plugins", "liquidglassEnabled"), "true")
+
+    def test_detect_low_end(self) -> None:
+        import performance_profile as pp
+        gib = 1024 * 1024
+        hw_ok = "OpenGL renderer string: Mesa Intel(R) UHD Graphics 620 (KBL GT2)\n"
+        sw = "OpenGL renderer string: llvmpipe (LLVM 19.1.0, 256 bits)\n"
+        self.assertTrue(pp.detect_low_end(mem_kib=4 * gib - 300000, cpus=4, kwin_info=hw_ok)[0])
+        self.assertTrue(pp.detect_low_end(mem_kib=8 * gib, cpus=2, kwin_info=hw_ok)[0])
+        low, reason = pp.detect_low_end(mem_kib=8 * gib, cpus=8, kwin_info=sw)
+        self.assertTrue(low)
+        self.assertIn("graphics", reason)
+        self.assertEqual(pp.detect_low_end(mem_kib=8 * gib - 400000, cpus=8, kwin_info=hw_ok), (False, ""))
+        # KWin not answering yet: undecided, not "full".
+        with mock.patch.object(pp, "_run", return_value=None):
+            self.assertEqual(pp.detect_low_end(mem_kib=16 * gib, cpus=8), (None, ""))
+
+    def test_sync_user_configs_leaves_lite_keys_alone(self) -> None:
+        import performance_profile as pp
+        sync_mod = _load_script("sync_user_configs_mod3", LIB_DIR / "sync-user-configs")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skel, home = root / "skel", root / "home"
+            cfg, state = home / ".config", home / ".local" / "state"
+            (skel / ".config").mkdir(parents=True)
+            cfg.mkdir(parents=True)
+            (skel / ".config" / "kwinrc").write_text(
+                "[Compositing]\nLatencyPolicy=Low\n[Plugins]\nliquidglassEnabled=true\n", encoding="utf-8")
+            (cfg / "kwinrc").write_text("[Plugins]\nliquidglassEnabled=true\n", encoding="utf-8")
+
+            pp.apply_lite(base=state, cfg=cfg)
+            sync_mod.sync_user_configs(skel_root=skel, home_dir=home, cfg_dir=cfg,
+                                       state_dir=state, reconfigure=False)
+            kwin = self._ini(cfg / "kwinrc")
+            self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "false")
+            self.assertEqual(kwin.get("Compositing", "LatencyPolicy"), "Low")
+
+    def test_glass_settings_keep_shader_off_in_lite(self) -> None:
+        import performance_profile as pp
+        glass = _load_script("layoffos_glass_mod_lite", BIN_DIR / "layoffos-glass")
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"XDG_CONFIG_HOME": str(Path(tmp) / "cfg"), "XDG_STATE_HOME": str(Path(tmp) / "state")}
+            with mock.patch.dict(os.environ, env):
+                pp.save_profile("lite", None)
+                glass.apply_glass_settings(opacity=40, reduce_transparency=False, reconfigure=False)
+                kwin = self._ini(Path(env["XDG_CONFIG_HOME"]) / "kwinrc")
+                self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "false")
+                # Lite configured to keep the glass: the glass tool turns it on.
+                pp.save_user_lite(pp.PerfConfig(liquid_glass=True))
+                glass.apply_glass_settings(opacity=40, reduce_transparency=False, reconfigure=False)
+                kwin = self._ini(Path(env["XDG_CONFIG_HOME"]) / "kwinrc")
+                self.assertEqual(kwin.get("Plugins", "liquidglassEnabled"), "true")
+
+
 if __name__ == "__main__":
     unittest.main()

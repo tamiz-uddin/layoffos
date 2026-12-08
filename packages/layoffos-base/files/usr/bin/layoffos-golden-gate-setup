@@ -18,8 +18,29 @@ for _ in $(seq 1 45); do
     sleep 1
 done
 
-# One-time first-login desktop widget placement
-if [ ! -f "$MARKER" ]; then
+# Each step below may want KWin to reload its config; collect the requests and
+# reload once at the end, because every reload restarts all effects (a visible stutter).
+DEFER_FLAG="${XDG_RUNTIME_DIR:-/tmp}/layoffos-kwin-reconfigure.$$"
+rm -f "$DEFER_FLAG"
+export LAYOFFOS_DEFER_KWIN_RECONFIGURE="$DEFER_FLAG"
+
+# Performance profile: on the first login of a low-end device (little memory,
+# two CPU threads, or no graphics acceleration) switch to Lite. Decided once;
+# the user can change it any time with Layoff OS Performance.
+PERF_FILE="$STATE_DIR/layoffos/performance"
+[ -s "$PERF_FILE" ] || /usr/bin/layoffos-performance auto || true
+PERF_PROFILE="$(cat "$PERF_FILE" 2>/dev/null || echo undecided)"
+echo "performance profile: $PERF_PROFILE"
+
+# One-time first-login desktop widget placement. Lite skips it unless
+# /etc/layoffos/performance.conf says otherwise: each widget is another QML
+# scene in plasmashell's memory.
+PLACE_WIDGETS=1
+if [ ! -f "$MARKER" ] && [ "$PERF_PROFILE" = "lite" ] \
+   && [ "$(/usr/bin/layoffos-performance --query skip-widgets 2>/dev/null)" != "false" ]; then
+    PLACE_WIDGETS=0
+fi
+if [ ! -f "$MARKER" ] && [ "$PLACE_WIDGETS" = 1 ]; then
     qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
         var ds = desktops();
         if (ds.length > 0) {
@@ -61,11 +82,6 @@ if [ ! -f "$WALLPAPER_MIGRATED" ]; then
 fi
 
 # Every-boot sync: user defaults migration, Kvantum/GTK/portals/Plasma/Wallpaper/KWin + top bar & centered dock.
-# Each step may want KWin to reload its config; collect the requests and
-# reload once at the end, because every reload restarts all effects (a visible stutter).
-DEFER_FLAG="${XDG_RUNTIME_DIR:-/tmp}/layoffos-kwin-reconfigure.$$"
-rm -f "$DEFER_FLAG"
-export LAYOFFOS_DEFER_KWIN_RECONFIGURE="$DEFER_FLAG"
 systemctl --user enable --now layoffos-theme-sync.path >/dev/null 2>&1 || true
 /usr/bin/python3 /usr/lib/layoffos/sync-user-configs || true
 /usr/bin/layoffos-theme-sync || true

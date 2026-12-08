@@ -31,13 +31,16 @@ wireless-regdb
 
 # --- Performance, Power & GPU Hardware Acceleration ---
 zram-generator
-earlyoom
 power-profiles-daemon
 thermald
 mesa
 vulkan-intel
 vulkan-radeon
+# Hardware video decoding (VA-API): intel-media-driver for Intel Broadwell
+# (2014) and newer, libva-intel-driver for older Intel graphics, which many
+# low-end laptops still have. AMD's driver is part of mesa.
 intel-media-driver
+libva-intel-driver
 
 # --- KDE Plasma 6 desktop (Wayland + XWayland) ---
 # plasma-meta, minus drkonqi, kup, krdp, plasma-welcome and oxygen, which

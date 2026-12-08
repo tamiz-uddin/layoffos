@@ -124,7 +124,10 @@ def apply_glass_settings(
     _write_ini_key(kwinrc, "Effect-liquidglass", "RefractionWidth", str(refract))
     _write_ini_key(kwinrc, "Effect-liquidglass", "BlurNonMatching", "true")
     _write_ini_key(kwinrc, "Effect-liquidglass", "ComponentMaterials", json.dumps(mats, separators=(",", ":")))
-    _write_ini_key(kwinrc, "Plugins", "liquidglassEnabled", "false" if red else "true")
+    # Lite mode may keep the glass shader off; its settings are still saved for Full.
+    from performance_profile import is_lite, lite_keys
+    lite_off = is_lite() and ("kwinrc", "Plugins", "liquidglassEnabled") in lite_keys()
+    _write_ini_key(kwinrc, "Plugins", "liquidglassEnabled", "false" if red or lite_off else "true")
     _write_ini_key(kwinrc, "Round-Corners", "Size", str(rad))
     _write_ini_key(kwinrc, "Round-Corners", "InactiveCornerRadius", str(rad))
 

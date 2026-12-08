@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Layoff OS Performance
+Comment=Choose Lite (fast on older hardware) or Full (all glass effects), and what Lite turns off
+Keywords=lite;fast;speed;performance;effects;low end;
+Exec=/usr/bin/layoffos-performance
+Icon=speedometer
+Categories=Settings;DesktopSettings;
+Terminal=false
+Actions=Lite;Full;
+
+[Desktop Action Lite]
+Name=Lite: turn heavy effects off
+Exec=/usr/bin/layoffos-performance lite
+
+[Desktop Action Full]
+Name=Full: turn all effects on
+Exec=/usr/bin/layoffos-performance full

@@ -1,0 +1,3 @@
+# Layoff OS: BFQ on spinning hard disks keeps the desktop responsive while a
+# large copy or an update is writing. SSDs, NVMe and eMMC keep the kernel default.
+ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"

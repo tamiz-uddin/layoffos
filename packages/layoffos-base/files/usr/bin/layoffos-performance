@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Layoff OS performance profile.
+
+  layoffos-performance           open the Performance settings window
+  layoffos-performance lite      heavy effects off (see /etc/layoffos/performance.conf)
+  layoffos-performance full      all Golden Gate effects
+  layoffos-performance toggle    switch between the two
+  layoffos-performance auto      first login: choose Lite on low-end devices
+  layoffos-performance --status  print lite, full or undecided
+  layoffos-performance --config  print the settings in effect, as JSON
+  layoffos-performance --query skip-widgets   print true or false
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/layoffos")
+from kconfig_io import kwin_reconfigure  # noqa: E402
+import performance_profile as pp  # noqa: E402
+
+
+def _notify(title: str, body: str) -> None:
+    try:
+        subprocess.Popen(["notify-send", "-a", "Layoff OS", title, body],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def _lite(reason: str = "", *, notify: bool = True) -> None:
+    if pp.apply_lite():
+        kwin_reconfigure()
+    if notify:
+        why = f"This device was set to Lite because {reason}. " if reason else ""
+        _notify("Lite mode on",
+                why + "Heavy visual effects are off so the desktop stays fast. "
+                "To change this, open Layoff OS Performance.")
+
+
+def _full(*, notify: bool = True) -> None:
+    if pp.apply_full():
+        kwin_reconfigure()
+    if notify:
+        _notify("Full mode on", "All Golden Gate effects are on.")
+
+
+def _launch_gui() -> int:
+    from PyQt6.QtWidgets import QApplication, QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+    from glass_ui import GlassWindow, make_glass_card, make_header
+
+    app = QApplication(sys.argv)
+    win = GlassWindow("Performance — Layoff OS", 480, 560)
+    root = QVBoxLayout(win)
+    root.setContentsMargins(20, 18, 20, 18)
+    root.setSpacing(12)
+    root.addWidget(make_header("Performance", "Lite keeps older and low-end devices fast"))
+
+    # --- Mode ---
+    mode_card, ml = make_glass_card()
+    mode_lbl = QLabel()
+    ml.addWidget(mode_lbl)
+    mode_row = QHBoxLayout()
+    btn_lite = QPushButton("Lite")
+    btn_full = QPushButton("Full")
+    mode_row.addWidget(btn_lite)
+    mode_row.addWidget(btn_full)
+    ml.addLayout(mode_row)
+    root.addWidget(mode_card)
+
+    # --- What Lite turns off ---
+    lite_card, ll = make_glass_card()
+    ll.addWidget(QLabel("In Lite, turn off:"))
+    boxes: dict[str, QCheckBox] = {}
+    for field, text in (
+        ("liquid_glass", "Liquid glass (blur and refraction)"),
+        ("rounded_corners", "Rounded window corners"),
+        ("magic_lamp", "Minimise animation (magic lamp)"),
+        ("control_center_dock_animations", "Control Centre and dock animations"),
+        ("skip_desktop_widgets", "Desktop widgets at first login"),
+    ):
+        cb = QCheckBox(text)
+        boxes[field] = cb
+        ll.addWidget(cb)
+
+    ll.addWidget(QLabel("Animation speed in Lite"))
+    speed_row = QHBoxLayout()
+    speed_btns: list[tuple[float, QPushButton]] = []
+    for text, val in (("Normal", 1.0), ("Fast", 0.5), ("Fastest", 0.25), ("Off", 0.0)):
+        b = QPushButton(text)
+        speed_row.addWidget(b)
+        speed_btns.append((val, b))
+    ll.addLayout(speed_row)
+    root.addWidget(lite_card)
+
+    # --- Automatic choice (system-wide, read only here) ---
+    auto_card, al = make_glass_card()
+    auto_lbl = QLabel()
+    auto_lbl.setObjectName("SubtitleLabel")
+    auto_lbl.setWordWrap(True)
+    al.addWidget(auto_lbl)
+    root.addWidget(auto_card)
+
+    footer = QHBoxLayout()
+    btn_reset = QPushButton("Reset to System Defaults")
+    btn_apply = QPushButton("Apply")
+    btn_apply.setObjectName("PrimaryButton")
+    footer.addWidget(btn_reset)
+    footer.addStretch()
+    footer.addWidget(btn_apply)
+    root.addLayout(footer)
+
+    speed = {"value": 0.5}
+
+    def _highlight(btn: QPushButton, on: bool) -> None:
+        btn.setObjectName("PrimaryButton" if on else "")
+        btn.style().unpolish(btn)
+        btn.style().polish(btn)
+
+    def _show_speed() -> None:
+        for val, b in speed_btns:
+            _highlight(b, abs(val - speed["value"]) < 0.01)
+
+    def _load() -> None:
+        conf = pp.load_config()
+        profile = pp.current_profile() or "full"
+        mode_lbl.setText(f"Current mode: {'Lite' if profile == 'lite' else 'Full'}")
+        _highlight(btn_lite, profile == "lite")
+        _highlight(btn_full, profile != "lite")
+        boxes["liquid_glass"].setChecked(not conf.liquid_glass)
+        boxes["rounded_corners"].setChecked(not conf.rounded_corners)
+        boxes["magic_lamp"].setChecked(not conf.magic_lamp)
+        boxes["control_center_dock_animations"].setChecked(not conf.control_center_dock_animations)
+        boxes["skip_desktop_widgets"].setChecked(conf.skip_desktop_widgets)
+        speed["value"] = conf.animation_duration
+        _show_speed()
+        if conf.auto_enabled:
+            render = ", or no graphics acceleration" if conf.detect_software_rendering else ""
+            auto_lbl.setText(
+                f"New users get Lite automatically on devices with less than {conf.min_ram_gb:g} GB "
+                f"of memory, fewer than {conf.min_cpu_threads} CPU threads{render}. "
+                f"Administrators set this in {pp.SYSTEM_CONFIG}.")
+        else:
+            auto_lbl.setText(f"Automatic Lite is off. Administrators set this in {pp.SYSTEM_CONFIG}.")
+
+    def _conf_from_ui() -> pp.PerfConfig:
+        conf = pp.load_config()
+        conf.liquid_glass = not boxes["liquid_glass"].isChecked()
+        conf.rounded_corners = not boxes["rounded_corners"].isChecked()
+        conf.magic_lamp = not boxes["magic_lamp"].isChecked()
+        conf.control_center_dock_animations = not boxes["control_center_dock_animations"].isChecked()
+        conf.skip_desktop_widgets = boxes["skip_desktop_widgets"].isChecked()
+        conf.animation_duration = speed["value"]
+        return conf
+
+    def _apply() -> None:
+        pp.save_user_lite(_conf_from_ui())
+        if pp.is_lite():
+            _lite(notify=False)
+        _load()
+
+    def _reset() -> None:
+        pp.reset_user_lite()
+        if pp.is_lite():
+            _lite(notify=False)
+        _load()
+
+    def _set_mode(lite: bool) -> None:
+        pp.save_user_lite(_conf_from_ui())
+        if lite:
+            _lite(notify=False)
+        else:
+            _full(notify=False)
+        _load()
+
+    def _set_speed(val: float) -> None:
+        speed["value"] = val
+        _show_speed()
+
+    for val, b in speed_btns:
+        b.clicked.connect(lambda _c=False, v=val: _set_speed(v))
+    btn_lite.clicked.connect(lambda: _set_mode(True))
+    btn_full.clicked.connect(lambda: _set_mode(False))
+    btn_apply.clicked.connect(_apply)
+    btn_reset.clicked.connect(_reset)
+
+    _load()
+    win.show()
+    return app.exec()
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        return _launch_gui()
+    cmd = argv[1]
+    if cmd in ("--status", "status"):
+        print(pp.current_profile() or "undecided")
+        return 0
+    if cmd == "--config":
+        print(json.dumps(pp.config_as_dict(pp.load_config()), indent=2))
+        return 0
+    if cmd == "--query" and len(argv) > 2 and argv[2] == "skip-widgets":
+        print("true" if pp.load_config().skip_desktop_widgets else "false")
+        return 0
+    if cmd == "lite":
+        _lite()
+    elif cmd == "full":
+        _full()
+    elif cmd == "toggle":
+        if pp.is_lite():
+            _full()
+        else:
+            _lite()
+    elif cmd == "auto":
+        if pp.current_profile() is not None:
+            return 0
+        conf = pp.load_config()
+        if not conf.auto_enabled:
+            return 0
+        low, reason = pp.detect_low_end(conf)
+        if low:
+            _lite(reason)
+        elif low is False:
+            pp.save_profile("full", None)
+        # None: KWin did not answer; decide at the next login.
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
