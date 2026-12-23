@@ -1,7 +1,7 @@
 pkgbase = calamares
 	pkgdesc = Distribution-independent installer framework
 	pkgver = 3.4.2
-	pkgrel = 2
+	pkgrel = 4
 	url = https://codeberg.org/Calamares/calamares
 	arch = i686
 	arch = x86_64
@@ -18,6 +18,8 @@ pkgbase = calamares
 	depends = qt6-svg
 	depends = yaml-cpp
 	source = calamares-3.4.2.tar.gz::https://codeberg.org/Calamares/calamares/releases/download/v3.4.2/calamares-3.4.2.tar.gz
+	source = kpmcore-26.12.patch
 	sha256sums = 733bbbb00dc9f84874bd5c22960952f317ea2537565431179fa2152b2fbfdccc
+	sha256sums = b18a9e35b590c36f27728d72fe48b3112da59c70ba732b2c8f0ac247d5fb6c8f
 
 pkgname = calamares

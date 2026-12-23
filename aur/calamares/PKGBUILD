@@ -4,7 +4,7 @@
 _pkgname="calamares"
 pkgname="$_pkgname"
 pkgver=3.4.2
-pkgrel=3
+pkgrel=4
 pkgdesc="Distribution-independent installer framework"
 url="https://codeberg.org/Calamares/calamares"
 license=("GPL-3.0-or-later")
@@ -27,8 +27,18 @@ makedepends=(
 )
 
 _pkgext="tar.gz"
-source=("$_pkgname-$pkgver.$_pkgext"::"$url/releases/download/v$pkgver/$_pkgname-$pkgver.$_pkgext")
-sha256sums=('733bbbb00dc9f84874bd5c22960952f317ea2537565431179fa2152b2fbfdccc')
+source=("$_pkgname-$pkgver.$_pkgext"::"$url/releases/download/v$pkgver/$_pkgname-$pkgver.$_pkgext"
+        "kpmcore-26.12.patch")
+sha256sums=('733bbbb00dc9f84874bd5c22960952f317ea2537565431179fa2152b2fbfdccc'
+            'b18a9e35b590c36f27728d72fe48b3112da59c70ba732b2c8f0ac247d5fb6c8f')
+
+# KPMcore 26.12 returns display names ("Linux swap", "Btrfs") where Calamares
+# compares "linuxswap" and "btrfs", so swap partitions are created but never
+# used. Upstream fix: https://codeberg.org/Calamares/calamares/pulls/2560
+# (merged after 3.4.3; drop the patch with the first release that has it).
+prepare() {
+  patch -d "$_pkgname-$pkgver" -Np1 -i "$srcdir/kpmcore-26.12.patch"
+}
 
 build() {
   local _skip_modules=(

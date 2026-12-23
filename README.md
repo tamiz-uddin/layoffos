@@ -87,7 +87,7 @@ sudo dd bs=4M if=layoffos-*.iso of=/dev/sdX status=progress oflag=sync
 
 | Profile | What you get |
 |---|---|
-| Minimal | Leaves out Kate, Discover, System Monitor, Vaults, firewall, printer and Thunderbolt settings and btop: about 100 MB less and fewer background services. For older computers. |
+| Minimal | Leaves out Kate, Discover, System Monitor, Vaults, the firewall, printer and Thunderbolt settings and btop: about 100 MB less and fewer background services. For older computers. |
 | Standard | Everything in the live system (the default). |
 | Developer | Standard plus `base-devel` (compilers for building AUR packages). Needs internet during installation; without it you are told after the first login how to add it. |
 
@@ -146,7 +146,8 @@ Calamares copies the live image, then turns it into a normal Arch install:
 |---|---|
 | `shellprocess-remove-live-user.conf` | Deletes `liveuser` before the `users` step, so the new user gets UID 1000 |
 | `shellprocess-prepare-boot.conf` | Restores `/boot/vmlinuz-*` (stripped by `mkarchiso`), drops the archiso mkinitcpio drop-in, runs `mkinitcpio -P` before GRUB is configured |
-| `services-systemd.conf` | Enables NetworkManager and desktop services; disables the live ISO's systemd-networkd stack and archiso units |
+| `luksbootkeyfile.conf`, `initcpiocfg.conf` | On an encrypted disk: adds a key file, so the passphrase is asked once (by GRUB), and the `sd-encrypt` boot hook |
+| `services-systemd.conf` | Enables NetworkManager, firewalld and desktop services; disables the live ISO's systemd-networkd stack and archiso units |
 | `shellprocess.conf` | Removes live-only config (volatile journal, no-suspend, archiso SSH/resolved/network files, autologin, NOPASSWD sudo, polkit rule), generates a per-install pacman keyring, uninstalls Calamares |
 | `packagechooser-profile.conf`, `contextualprocess.conf` | The Software page and its effect: `/usr/lib/layoffos/install-profile` removes the Minimal apps or adds the Developer tools |
 

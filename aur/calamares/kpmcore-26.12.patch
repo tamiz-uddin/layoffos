@@ -1,0 +1,60 @@
+diff --git a/src/libcalamares/partition/FileSystem.cpp b/src/libcalamares/partition/FileSystem.cpp
+index 3984dff41..09c0bcc11 100644
+--- a/src/libcalamares/partition/FileSystem.cpp
++++ b/src/libcalamares/partition/FileSystem.cpp
+@@ -78,7 +78,11 @@ untranslatedFS( FileSystem::Type t )
+     case FileSystem::Type::ReiserFS:
+         return QStringLiteral( "reiserfs" );
+     default:
++#if WITH_KPMcore > 0x261100
++        return FileSystem::untranslatedNameForType( t );
++#else
+         return FileSystem::nameForType( t, { QStringLiteral( "C" ) } );
++#endif
+     }
+     QT_WARNING_POP
+ }
+diff --git a/src/libcalamares/partition/KPMTests.cpp b/src/libcalamares/partition/KPMTests.cpp
+index 910627902..0ce0577ea 100644
+--- a/src/libcalamares/partition/KPMTests.cpp
++++ b/src/libcalamares/partition/KPMTests.cpp
+@@ -76,7 +76,11 @@ KPMTests::testFSNames()
+     fsNames.reserve( fstypes.count() );
+     for ( const auto t : fstypes )
+     {
++#if WITH_KPMcore > 0x261100
++        QString s = FileSystem::untranslatedNameForType( t );
++#else
+         QString s = FileSystem::nameForType( t, { "C" } );  // Untranslated
++#endif
+         cDebug() << Logger::SubEntry << s;
+         fsNames.append( s );
+     }
+diff --git a/src/modules/mount/main.py b/src/modules/mount/main.py
+index 8c2d27a8c..79b48e6d8 100644
+--- a/src/modules/mount/main.py
++++ b/src/modules/mount/main.py
+@@ -346,8 +346,8 @@ def run():
+ 
+     # Find existing swap partitions that are part of the installation and enable them now
+     claimed_swap_partitions = [p for p in partitions if p["fs"] == "linuxswap" and p.get("claimed", False)]
+-    plain_swap = [p for p in claimed_swap_partitions if p["fsName"] == "linuxswap"]
+-    luks_swap = [p for p in claimed_swap_partitions if p["fsName"] == "luks" or p["fsName"] == "luks2"]
++    plain_swap = [p for p in claimed_swap_partitions if "luksMapperName" not in p]
++    luks_swap = [p for p in claimed_swap_partitions if "luksMapperName" in p]
+     swap_devices = [p["device"] for p in plain_swap] + ["/dev/mapper/" + p["luksMapperName"] for p in luks_swap]
+ 
+     enable_swap_partition(swap_devices)
+diff --git a/src/modules/zfs/ZfsJob.cpp b/src/modules/zfs/ZfsJob.cpp
+index 22487a838..a039ccb31 100644
+--- a/src/modules/zfs/ZfsJob.cpp
++++ b/src/modules/zfs/ZfsJob.cpp
+@@ -202,7 +202,7 @@ ZfsJob::exec()
+         }
+ 
+         // If it isn't a zfs partition, ignore it
+-        if ( pMap[ "fsName" ] != "zfs" )
++        if ( pMap[ "fs" ].toString() != "zfs" )
+         {
+             continue;
+         }

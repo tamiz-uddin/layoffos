@@ -21,6 +21,7 @@ MINIMAL_REMOVE=(
     plasma-systemmonitor  # system monitor app
     plasma-vault          # encrypted vaults
     plasma-firewall       # firewall settings page
+    firewalld             # the firewall service behind it
     plasma-thunderbolt    # Thunderbolt device settings (and the bolt daemon)
     print-manager cups    # printer settings and the print server
     btop                  # terminal system monitor

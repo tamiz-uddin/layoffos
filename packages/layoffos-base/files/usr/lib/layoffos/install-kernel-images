@@ -21,7 +21,14 @@ for image in "$ROOT"/usr/lib/modules/*/vmlinuz; do
         continue
     fi
     pkgbase="$(<"$dir/pkgbase")"
-    install -Dm644 "$image" "$ROOT/boot/vmlinuz-$pkgbase"
+    # A full copy, with no holes and no shared blocks: the kernel ends in zeros,
+    # which the unpacked file stores as a hole, and GRUB cannot read a file that
+    # ends in a hole on btrfs ("premature end of file").
+    target="$ROOT/boot/vmlinuz-$pkgbase"
+    mkdir -p "$ROOT/boot"
+    rm -f "$target"
+    cp --reflink=never --sparse=never "$image" "$target"
+    chmod 644 "$target"
     echo "install-kernel-images: $ROOT/boot/vmlinuz-$pkgbase"
     found=1
 done

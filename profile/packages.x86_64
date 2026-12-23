@@ -85,6 +85,8 @@ plasma-browser-integration
 plasma-desktop
 plasma-disks
 plasma-firewall
+# Backend for plasma-firewall; the installer enables it (not in the live session).
+firewalld
 plasma-integration
 plasma-keyboard
 plasma-login-manager
@@ -133,6 +135,8 @@ bluez
 e2fsprogs
 dosfstools
 btrfs-progs
+xfsprogs
+f2fs-tools
 exfatprogs
 ntfs-3g
 parted

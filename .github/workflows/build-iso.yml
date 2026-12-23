@@ -55,6 +55,12 @@ jobs:
           echo "$files"
           for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
 
+      - name: Unit tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-pyqt6 python3-pyqt6.qtqml python3-yaml >/dev/null
+          QT_QPA_PLATFORM=offscreen /usr/bin/python3 -B -m unittest discover -s tests -v
+
       - name: Calamares configs parse as YAML
         run: |
           python3 -m pip install --quiet pyyaml

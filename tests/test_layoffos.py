@@ -1119,6 +1119,87 @@ class TestPlasmaScreenPatches(unittest.TestCase):
 
 
 class TestPackaging(unittest.TestCase):
+    def test_efi_bootloader_name_is_one_calamares_knows(self) -> None:
+        # Calamares 3.4 compares efiBootLoader exactly; on UEFI an unknown
+        # value (such as "GRUB") skips the bootloader with no error.
+        import re
+        conf = (ROOT / "profile/airootfs/etc/calamares/modules/bootloader.conf").read_text()
+        value = re.search(r'^efiBootLoader:\s*"([^"]*)"', conf, re.M).group(1)
+        self.assertIn(value, {"grub", "systemd-boot", "sb-shim", "refind", "clr-boot-manager"})
+
+    def _calamares(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        cal = ROOT / "profile/airootfs/etc/calamares"
+        settings = yaml.safe_load((cal / "settings.conf").read_text())
+        execs = [m for step in settings["sequence"] if "exec" in step for m in step["exec"]]
+        return execs, lambda name: yaml.safe_load((cal / "modules" / f"{name}.conf").read_text())
+
+    def _image_packages(self) -> set[str]:
+        return {
+            line.strip() for line in (ROOT / "profile/packages.x86_64").read_text().splitlines()
+            if line.strip() and not line.startswith("#")
+        }
+
+    def test_encrypted_installs_can_unlock_the_disk(self) -> None:
+        # Calamares offers encryption by default. Without initcpiocfg the
+        # initramfs has no sd-encrypt hook and the new system cannot boot.
+        execs, conf = self._calamares()
+        order = ["unpackfs", "luksbootkeyfile", "fstab", "keyboard", "initcpiocfg",
+                 "shellprocess@drivers", "shellprocess@prepare-boot", "grubcfg", "bootloader"]
+        self.assertEqual(sorted(order, key=execs.index), order)
+        self.assertTrue(conf("initcpiocfg")["useSystemdHook"])
+        self.assertEqual(conf("partition")["luksGeneration"], "luks1")
+        # Hooks Calamares may add that the image cannot build.
+        self.assertLessEqual({"openswap", "lvm2"}, set(conf("initcpiocfg")["hooks"]["remove"]))
+
+    def test_fsck_hook_is_restored_before_the_initramfs(self) -> None:
+        import subprocess
+        _, conf = self._calamares()
+        script = conf("shellprocess-prepare-boot")["script"]
+        fix = next(c for c in script if "fsck" in c)
+        self.assertLess(script.index(fix), script.index("mkinitcpio -P"))
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "mkinitcpio.conf"
+            for before in ("HOOKS=(base systemd filesystems)", "HOOKS=(base systemd filesystems fsck)"):
+                f.write_text(before + "\n")
+                subprocess.run(["sh", "-c", fix.replace("/etc/mkinitcpio.conf", str(f))], check=True)
+                self.assertEqual(f.read_text(), "HOOKS=(base systemd filesystems fsck)\n")
+
+    def test_calamares_patches_are_present_and_match(self) -> None:
+        # aur/calamares/.gitignore hides everything not listed in it, so a new
+        # patch is easily left out of a commit and breaks the package build.
+        import hashlib
+        import re
+        folder = ROOT / "aur/calamares"
+        pkgbuild = (folder / "PKGBUILD").read_text()
+        patches = re.findall(r'"([\w.-]+\.patch)"', pkgbuild.split("sha256sums")[0])
+        self.assertIn("kpmcore-26.12.patch", patches)
+        for name in patches:
+            self.assertIn(hashlib.sha256((folder / name).read_bytes()).hexdigest(), pkgbuild)
+            self.assertIn(f"!{name}\n", (folder / ".gitignore").read_text())
+
+    def test_every_offered_filesystem_has_its_tools(self) -> None:
+        _, conf = self._calamares()
+        tools = {"ext4": "e2fsprogs", "btrfs": "btrfs-progs", "xfs": "xfsprogs", "f2fs": "f2fs-tools"}
+        for fs in conf("partition")["availableFileSystemTypes"]:
+            self.assertIn(tools[fs], self._image_packages())
+
+    def test_firewall_page_has_a_running_backend(self) -> None:
+        _, conf = self._calamares()
+        self.assertLessEqual({"plasma-firewall", "firewalld"}, self._image_packages())
+        self.assertIn({"name": "firewalld.service", "action": "enable", "mandatory": False},
+                      conf("services-systemd")["units"])
+
+    def test_grub_looks_for_other_systems(self) -> None:
+        # Calamares reads GRUB settings only from `defaults`, and only uses
+        # them on an existing /etc/default/grub with always_use_defaults.
+        _, conf = self._calamares()
+        self.assertTrue(conf("grubcfg")["always_use_defaults"])
+        self.assertIs(conf("grubcfg")["defaults"]["GRUB_DISABLE_OS_PROBER"], False)
+
     def test_installer_commands_use_only_calamares_variables(self) -> None:
         # Calamares reads every $name or ${name} in a command as its own
         # variable and fails the install when it does not know one.
@@ -1144,6 +1225,17 @@ class TestPackaging(unittest.TestCase):
             subprocess.run(["bash", str(script), root], check=True, capture_output=True)
             for pkgbase in ("linux", "linux-lts"):
                 self.assertEqual(Path(root, f"boot/vmlinuz-{pkgbase}").read_text(), pkgbase)
+        with tempfile.TemporaryDirectory() as root:
+            # GRUB cannot read a kernel that ends in a hole on btrfs.
+            mod = Path(root, "usr/lib/modules/6.0")
+            mod.mkdir(parents=True)
+            (mod / "pkgbase").write_text("linux\n")
+            with open(mod / "vmlinuz", "wb") as f:
+                f.write(b"k" * 65536)
+                f.truncate(131072)
+            subprocess.run(["bash", str(script), root], check=True, capture_output=True)
+            with open(Path(root, "boot/vmlinuz-linux"), "rb") as f:
+                self.assertEqual(os.lseek(f.fileno(), 0, os.SEEK_HOLE), 131072)
         with tempfile.TemporaryDirectory() as root:
             empty = subprocess.run(["bash", str(script), root], capture_output=True)
             self.assertNotEqual(empty.returncode, 0)
