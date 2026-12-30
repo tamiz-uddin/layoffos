@@ -4,12 +4,15 @@
 # with accurate applets, spacers, opacity, and dynamic plasmashellrc panel IDs.
 set -u
 
+READY=0
 for _ in $(seq 1 30); do
     if qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "1+1" >/dev/null 2>&1; then
+        READY=1
         break
     fi
     sleep 1
 done
+[ "$READY" -eq 1 ] || exit 0
 
 FORCE=0
 CHANGED=0
@@ -210,8 +213,8 @@ PANEL_STATE="$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evalu
             set(ps[i], "lengthMode", "fit");
             set(ps[i], "floating", true);
             set(ps[i], "opacity", "translucent");
-            set(ps[i], "hiding", "none");
             set(ps[i], "height", 68);
+            if ('"$FORCE"' === "1") set(ps[i], "hiding", "none");
             out.push("bottom:" + ps[i].id);
         }
     }
@@ -244,7 +247,9 @@ for entry in $PANEL_IDS; do
         set_view_key "$pid" floating 1
         set_view_key "$pid" panelLengthMode 1
         set_view_key "$pid" panelOpacity 2
-        set_view_key "$pid" panelVisibility 0
+        if [ "$FORCE" -eq 1 ]; then
+            set_view_key "$pid" panelVisibility 0
+        fi
     fi
 done
 

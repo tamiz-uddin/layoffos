@@ -9,4 +9,5 @@ Type=simple
 ExecStart=/usr/lib/layoffos/update-check
 # notify-send waits for the notification to be answered or dismissed.
 RuntimeMaxSec=50min
+SuccessExitStatus=SIGTERM
 Nice=10

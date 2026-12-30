@@ -22,7 +22,11 @@ const QUIPS = [
     "Out of office. Back never. Ask the kernel instead.",
     "This screen has been locked for synergy reasons.",
     "Your calendar is empty. It looks good on you.",
-    "Quarterly goals: nap, snack, pacman -Syu."
+    "Quarterly goals: nap, snack, pacman -Syu.",
+    "All action items have been piped to /dev/null.",
+    "Current sprint status: horizontal on the couch.",
+    "Zero stakeholders were notified of this lock.",
+    "Your desktop looks expensive. The meeting bill was zero."
 ];
 
 // Kind lines for "light": no jokes about failure, bosses or money.
@@ -50,7 +54,10 @@ const MANY_FAILS = [
 ];
 
 function pick(list, seed) {
-    return list[Math.abs(Math.floor(seed)) % list.length];
+    if (!list || list.length === 0)
+        return "";
+    const n = (typeof seed === "number" && isFinite(seed)) ? seed : 0;
+    return list[Math.abs(Math.floor(n)) % list.length];
 }
 
 // Lines that depend on the time and date. Returns [] for "off".
@@ -74,6 +81,8 @@ function timeQuips(level, now) {
         out.push("It's late. Even the cron jobs are asleep.");
     if (day === 1)
         out.push("Monday, but make it optional.");
+    else if (day === 3)
+        out.push("Wednesday: peak midpoint of doing things your way.");
     else if (day === 5)
         out.push("Friday deploy? Not your problem anymore.");
     else if (day === 0 || day === 6)
@@ -102,6 +111,17 @@ function quips(level, now, days) {
     return out;
 }
 
+// Login screen.
+const STATUSES = [
+    "Status: on permanent PTO",
+    "Status: out of office, indefinitely",
+    "Status: available, but not for meetings",
+    "Status: reorganised into the couch",
+    "Status: busy doing nothing, very well",
+    "Status: thriving without Jira",
+    "Status: compiling espresso"
+];
+
 function badge(level, where, seed) {
     if (level === "off")
         return "";
@@ -122,28 +142,23 @@ function idleHint(level, where) {
 function failMessage(level, count, stock) {
     if (level !== "full")
         return stock;
-    if (count > FAILS.length)
-        return pick(MANY_FAILS, count);
-    return FAILS[(count - 1) % FAILS.length];
+    const c = (typeof count === "number" && count > 0) ? Math.floor(count) : 1;
+    if (c > FAILS.length)
+        return pick(MANY_FAILS, c);
+    return FAILS[(c - 1) % FAILS.length];
 }
 
 function capsLock(level, stock) {
     return level === "full" ? "CAPS LOCK IS ON. No need to yell at your kernel." : stock;
 }
 
-// Login screen.
-const STATUSES = [
-    "Status: on permanent PTO",
-    "Status: out of office, indefinitely",
-    "Status: available, but not for meetings",
-    "Status: reorganised into the couch",
-    "Status: busy doing nothing, very well"
-];
-
 function greeting(level, name, days, now) {
     if (level === "off" || !name)
         return "";
-    const first = name.split(" ")[0];
+    const trimmed = String(name).trim();
+    if (!trimmed)
+        return "";
+    const first = trimmed.split(/\s+/)[0];
     const h = now.getHours();
     const hello = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening");
     if (level === "light")
@@ -175,7 +190,9 @@ const LOGOUT = [
     "Leaving early? Nobody is counting.",
     "Shut down, sleep or log out. All count as self-care.",
     "Before you go: nobody needs a status update.",
-    "The kernel will cover for you."
+    "The kernel will cover for you.",
+    "Logging out with zero unread pings.",
+    "Go enjoy the real world. Resolution is okay out there."
 ];
 
 function logoutLine(level, seed) {

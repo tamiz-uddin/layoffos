@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
 """Layoff OS Developer Setup — Golden Gate Pure Liquid Glass toolchain installer."""
 import os
+import pwd
 import shlex
 import subprocess
 import sys
 import threading
 
 from PyQt6.QtCore import QProcess, pyqtSignal
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QTextCursor
 from PyQt6.QtWidgets import QApplication, QCheckBox, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
-from glass_ui import GlassWindow, make_glass_card, make_header
+from glass_ui import GlassWindow, make_glass_card, make_header, set_desktop_name
 
 PACKAGES = [
     ("base-devel", "Compilers and build tools (needed to build most AUR packages)", True),
     ("docker", "Docker container engine", True),
     ("docker-compose", "Multi-container Docker Compose", True),
     ("uv", "Fast Python package & project manager", True),
+    ("nodejs", "Node.js JavaScript runtime", False),
+    ("npm", "Node.js package manager", False),
     ("neovim", "Neovim modern terminal editor", False),
     ("rustup", "Rust toolchain installer", False),
     ("go", "Go programming language", False),
@@ -26,6 +29,13 @@ PACKAGES = [
 ]
 
 ALLOWED_PACKAGES = {pkg for pkg, _desc, _default in PACKAGES}
+
+
+def _current_user() -> str:
+    try:
+        return pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        return os.environ.get("USER", "root")
 
 
 def _installed_packages() -> set[str]:
@@ -52,7 +62,7 @@ class DevSetupWindow(GlassWindow):
     _installed_loaded = pyqtSignal(set)
 
     def __init__(self) -> None:
-        super().__init__("Developer Setup — Layoff OS", 540, 560)
+        super().__init__("Developer Setup — Layoff OS", 540, 610)
         self.proc: QProcess | None = None
         self._user_toggled = False
 
@@ -102,6 +112,13 @@ class DevSetupWindow(GlassWindow):
     def _refresh_installed(self) -> None:
         self._apply_installed(_installed_packages(), force_uncheck=True)
 
+    def _append_log(self, text: str) -> None:
+        cursor = self.log.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor.insertText(text)
+        self.log.setTextCursor(cursor)
+        self.log.ensureCursorVisible()
+
     def install_selected(self) -> None:
         pkgs = [pkg for pkg, _desc, cb in self.checks if cb.isChecked()]
         if not pkgs:
@@ -110,17 +127,19 @@ class DevSetupWindow(GlassWindow):
         self.btn.setEnabled(False)
         self.status.setText(f"Updating system & installing {len(pkgs)} package(s)…")
         self.log.clear()
-        user = os.environ.get("USER", "liveuser")
-        cmd = build_install_command(pkgs, user)
+        cmd = build_install_command(pkgs, _current_user())
         self.proc = QProcess(self)
         self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.proc.readyReadStandardOutput.connect(
-            lambda: self.log.appendPlainText(
-                bytes(self.proc.readAllStandardOutput()).decode(errors="replace").rstrip()
-            )
+            lambda: self._append_log(bytes(self.proc.readAllStandardOutput()).decode(errors="replace"))
         )
+        self.proc.errorOccurred.connect(self._on_error)
         self.proc.finished.connect(self._on_finished)
         self.proc.start("pkexec", ["bash", "-c", cmd])
+
+    def _on_error(self, _err) -> None:
+        self.btn.setEnabled(True)
+        self.status.setText("Could not launch pkexec installer.")
 
     def _on_finished(self, code: int) -> None:
         self.btn.setEnabled(True)
@@ -129,11 +148,12 @@ class DevSetupWindow(GlassWindow):
             self._refresh_installed()
         else:
             self.status.setText(f"Install exited with code {code}.")
-        self.log.appendPlainText(f"\nDone (exit {code}).")
+        self._append_log(f"\nDone (exit {code}).\n")
 
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-dev-setup")
     win = DevSetupWindow()
     win.show()
     raise SystemExit(app.exec())

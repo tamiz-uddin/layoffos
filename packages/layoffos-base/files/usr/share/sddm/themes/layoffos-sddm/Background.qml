@@ -21,8 +21,8 @@ FocusScope {
     Image {
         id: sceneImageBackground
         anchors.fill: parent
-        sourceSize.width: parent.width
-        sourceSize.height: parent.height
+        sourceSize.width: parent.width > 0 ? Math.ceil(parent.width * Screen.devicePixelRatio) : 0
+        sourceSize.height: parent.height > 0 ? Math.ceil(parent.height * Screen.devicePixelRatio) : 0
         fillMode: Image.PreserveAspectCrop
         smooth: true;
     }

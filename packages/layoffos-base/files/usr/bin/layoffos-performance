@@ -102,6 +102,8 @@ def fullscreen_focus_enabled() -> bool:
 def set_fullscreen_focus(on: bool) -> None:
     """Pause glass effects while a fullscreen app is active."""
     _set_script(FULLSCREEN_SCRIPT_KEY[1][: -len("Enabled")], on)
+    if not on:
+        kwin_reconfigure()
 
 
 def fullscreen_dock_enabled() -> bool:
@@ -166,9 +168,10 @@ def _watch_power() -> int:
 
 def _launch_gui() -> int:
     from PyQt6.QtWidgets import QApplication, QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
-    from glass_ui import GlassWindow, make_glass_card, make_header
+    from glass_ui import GlassWindow, make_glass_card, make_header, set_desktop_name
 
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-performance")
     win = GlassWindow("Performance — Layoff OS", 500, 720)
     root = QVBoxLayout(win)
     root.setContentsMargins(20, 18, 20, 18)
@@ -287,10 +290,15 @@ def _launch_gui() -> int:
         fullscreen_cb.setChecked(fullscreen_focus_enabled())
         dock_cb.setChecked(fullscreen_dock_enabled())
         if conf.auto_enabled:
-            render = ", or no graphics acceleration" if conf.detect_software_rendering else ""
+            parts = [f"less than {conf.min_ram_gb:g} GB of memory", f"fewer than {conf.min_cpu_threads} CPU threads"]
+            if conf.detect_software_rendering:
+                parts.append("no graphics acceleration")
+            if conf.low_end_gpus:
+                parts.append("older graphics")
+            if conf.integrated_max_mpx_per_sec:
+                parts.append("integrated graphics driving a large or high-refresh screen")
             auto_lbl.setText(
-                f"New users get Lite automatically on devices with less than {conf.min_ram_gb:g} GB "
-                f"of memory, fewer than {conf.min_cpu_threads} CPU threads{render}. "
+                f"New users get Lite automatically on devices with {', '.join(parts[:-1])}, or {parts[-1]}. "
                 f"Administrators set this in {pp.SYSTEM_CONFIG}.")
         else:
             auto_lbl.setText(f"Automatic Lite is off. Administrators set this in {pp.SYSTEM_CONFIG}.")

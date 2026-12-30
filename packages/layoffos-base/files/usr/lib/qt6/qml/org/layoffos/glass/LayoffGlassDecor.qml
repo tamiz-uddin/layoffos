@@ -27,12 +27,12 @@ Item {
     property real clockBottomY: height * 0.25
     property bool clockVisible: true
 
-    property int quipIndex: 0
+    property int seed: Math.floor(Math.random() * 1000)
+    property int quipIndex: seed
     property var quipPool: []
     property int failCount: 0
     property string toast: ""
     property int badgeClicks: 0
-    property int seed: Math.floor(Math.random() * 1000)
 
     readonly property bool fun: settings.ready && settings.humour !== "off"
     readonly property bool animate: !settings.lite
@@ -50,7 +50,7 @@ Item {
     function refreshQuips(): void {
         quipPool = Jokes.quips(settings.humour, new Date(), settings.daysSinceInstall);
         if (quipPool.length > 0)
-            quipIndex = (seed + quipIndex) % quipPool.length;
+            quipIndex = quipIndex % quipPool.length;
     }
 
     function nextQuip(): void {
@@ -67,10 +67,10 @@ Item {
         return quipPool.length > 0 ? quipPool[quipIndex % quipPool.length] : "";
     }
 
-    // Called by the lock screen when unlocking fails; returns the text to show.
+    // Called by the lock/login screen when auth fails; returns the text to show.
     function failMessage(stock: string): string {
         failCount++;
-        if (settings.humour === "full" && animate)
+        if (where === "lock" && settings.humour === "full" && animate)
             shake.restart();
         return Jokes.failMessage(settings.humour, failCount, stock);
     }
@@ -303,8 +303,8 @@ Item {
     // Floating Golden Gate Pure Liquid Glass card framing user avatar + password + actions
     Rectangle {
         id: glassCard
-        width: Math.min(decor.width - 40, 460)
-        height: Math.min(decor.height - 84, 464)
+        width: Math.max(0, Math.min(decor.width - 40, 460))
+        height: Math.max(0, Math.min(decor.height - 84, 464))
         x: Math.round((decor.width - width) * 0.5)
         y: Math.max(20, Math.min(decor.height - height - 58, Math.round(decor.authCenterY - height * 0.50)))
         radius: 28
@@ -456,17 +456,21 @@ Item {
         }
     }
 
-    // Confetti for the badge easter egg: 48 pieces, once, about three seconds.
+    // Confetti for the badge easter egg: 48 pieces, created lazily on burst.
     Item {
         id: confetti
         anchors.fill: parent
         z: 2
         visible: false
+        readonly property var colours: ["#f2c48d", "#f4a7b9", "#5fd38d", "#8fb8ff", "#eef1f8", "#d8955f"]
 
         function burst(): void {
-            visible = true;
-            for (let i = 0; i < pieces.count; i++)
-                pieces.itemAt(i).fall(); // qmllint disable missing-property
+            if (visible) {
+                for (let i = 0; i < pieces.count; i++)
+                    pieces.itemAt(i).fall(); // qmllint disable missing-property
+            } else {
+                visible = true;
+            }
             hideTimer.restart();
         }
 
@@ -478,17 +482,18 @@ Item {
 
         Repeater {
             id: pieces
-            model: 48
+            model: confetti.visible ? 48 : 0
             delegate: Rectangle {
                 id: piece
                 required property int index
-                readonly property var colours: ["#f2c48d", "#f4a7b9", "#5fd38d", "#8fb8ff", "#eef1f8", "#d8955f"]
                 width: 6 + (index % 3) * 2
                 height: 10 - (index % 3) * 2
                 radius: 1
-                color: colours[index % colours.length]
+                color: confetti.colours[index % confetti.colours.length]
                 x: decor.width * 0.5
                 y: glassCard.y + 30
+
+                Component.onCompleted: fall()
 
                 function fall(): void {
                     const dx = (Math.random() - 0.5) * decor.width * 0.9;

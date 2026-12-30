@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Layoff Lounge
+GenericName=Layoff OS Hub & Fun Console
+Comment=Days without a meeting, witty excuses, quick controls, personality & shortcuts
+Exec=/usr/bin/layoffos-hub
+Icon=layoffos
+StartupWMClass=layoffos-hub
+Terminal=false
+Categories=System;Utility;Settings;
+Keywords=lounge;hub;excuse;ooo;humour;shortcuts;layoff;

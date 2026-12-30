@@ -38,7 +38,7 @@ Item {
     function atBottomEdge(w) {
         const p = Workspace.cursorPos;
         const g = w.frameGeometry;
-        return p.x >= g.x && p.x < g.x + g.width && p.y >= g.y + g.height - root.edgePx && p.y < g.y + g.height;
+        return p.x >= g.x && p.x < g.x + g.width && p.y >= g.y + g.height - root.edgePx && p.y <= g.y + g.height;
     }
 
     // A hidden auto-hiding panel along the bottom of the window's screen.
@@ -70,7 +70,7 @@ Item {
         if (w && root.parked === null && atBottomEdge(w)) {
             if (!dwell.running)
                 dwell.start();
-        } else {
+        } else if (dwell.running) {
             dwell.stop();
         }
     }
@@ -116,7 +116,8 @@ Item {
         target: Workspace
         function onCursorPosChanged() { root.check(); }
         function onWindowActivated(window) {
-            if (root.parked !== null && window && !window.desktopWindow) {
+            if (root.parked !== null && window && !window.desktopWindow
+                    && !window.dock && !window.popupWindow && !window.tooltip) {
                 // The user chose a window (from the dock or otherwise).
                 root.parked = null;
                 root.parkedDock = null;
@@ -124,7 +125,9 @@ Item {
             root.check();
         }
         function onWindowRemoved(window) {
-            if (window === root.parked || window === root.parkedDock) {
+            if (window === root.parkedDock) {
+                root.restore();
+            } else if (window === root.parked) {
                 root.parked = null;
                 root.parkedDock = null;
             }

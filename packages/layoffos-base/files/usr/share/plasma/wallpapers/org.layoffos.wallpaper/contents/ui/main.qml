@@ -11,9 +11,7 @@ WallpaperItem {
     readonly property bool animOn: cfg["EnableAnimations"] === true
     readonly property bool planeOn: cfg["ShowPaperPlane"] !== false
 
-    Component.onCompleted: {
-        root.loading = false
-    }
+    loading: backdrop.status === Image.Loading
 
     Rectangle {
         anchors.fill: parent
@@ -36,10 +34,11 @@ WallpaperItem {
     // Subtle breathing warm copper Liquid Glass glow
     Rectangle {
         id: copperAura
-        width: parent.width * 0.72
-        height: parent.height * 0.55
-        x: parent.width * 0.28
-        y: parent.height * 0.12
+        visible: root.animOn
+        width: root.width * 0.72
+        height: root.height * 0.55
+        x: root.width * 0.28
+        y: root.height * 0.12
         radius: width * 0.5
         opacity: root.animOn ? 0.14 : 0.0
         gradient: Gradient {
@@ -65,8 +64,8 @@ WallpaperItem {
             readonly property real baseX: ((mote.index * 197 + 43) % 1000) / 1000.0
             readonly property real baseY: ((mote.index * 131 + 19) % 520) / 1000.0
             readonly property int sz: (mote.index % 3 === 0) ? 3 : 2
-            x: parent.width * baseX
-            y: parent.height * baseY
+            x: root.width * baseX
+            y: root.height * baseY
             width: sz
             height: sz
             radius: sz / 2
@@ -89,7 +88,7 @@ WallpaperItem {
         visible: root.animOn && root.planeOn
         width: 34
         height: 22
-        y: parent.height * 0.16
+        y: root.height * 0.16
         x: -60
         opacity: 0.78
 

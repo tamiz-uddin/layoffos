@@ -70,3 +70,4 @@ fi
 # Fresh pacman keyring (every installed keyring: archlinux, layoffos)
 pacman-key --init
 pacman-key --populate
+gpgconf --homedir /etc/pacman.d/gnupg --kill all || true

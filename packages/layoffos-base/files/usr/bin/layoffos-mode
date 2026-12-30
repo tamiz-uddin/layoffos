@@ -8,6 +8,11 @@ NC_PREV_FILE="$STATE_DIR/nightcolor-prev"
 NC_TEMP_PREV_FILE="$STATE_DIR/nightcolor-temp-prev"
 mkdir -p "$STATE_DIR"
 
+HUMOUR_FULL=1
+if [ -e /var/lib/layoffos/humour-off ] || [ -e /var/lib/layoffos/humour-light ]; then
+    HUMOUR_FULL=0
+fi
+
 if [ "${1:-}" = "--status" ]; then
     if [ -f "$MODE_FILE" ]; then
         cat "$MODE_FILE"
@@ -54,17 +59,17 @@ restore_nightcolor_prev() {
         local prev
         prev="$(tr -d '[:space:]' < "$NC_PREV_FILE")"
         [ "$prev" = "false" ] || prev="true"
-        kwriteconfig6 --file kwinrc --group NightColor --key Active "$prev"
+        kwriteconfig6 --file kwinrc --group NightColor --key Active "$prev" >/dev/null 2>&1 || true
         rm -f "$NC_PREV_FILE"
     fi
     if [ -f "$NC_TEMP_PREV_FILE" ]; then
         local temp
         temp="$(tr -cd '0-9' < "$NC_TEMP_PREV_FILE")"
         if [ -n "$temp" ]; then
-            kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature "$temp"
+            kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature "$temp" >/dev/null 2>&1 || true
         else
             # The key was unset before: remove it so KWin uses its default again.
-            kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature --delete
+            kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature --delete >/dev/null 2>&1 || true
         fi
         rm -f "$NC_TEMP_PREV_FILE"
     fi
@@ -73,31 +78,47 @@ restore_nightcolor_prev() {
 case "$MODE" in
     deepwork)
         save_nightcolor_prev
-        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
-        kwriteconfig6 --file kwinrc --group NightColor --key Active false
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true >/dev/null 2>&1 || true
+        kwriteconfig6 --file kwinrc --group NightColor --key Active false >/dev/null 2>&1 || true
         set_widgets_visible true
         qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
-        notify-send "Layoff OS · Deep Work" "Do Not Disturb enabled. Focus mode active." 2>/dev/null || true
+        if [ "$HUMOUR_FULL" = 1 ]; then
+            notify-send "Layoff OS · Deep Work" "Do Not Disturb enabled. Even imaginary stand-ups muted." 2>/dev/null || true
+        else
+            notify-send "Layoff OS · Deep Work" "Do Not Disturb enabled. Focus mode active." 2>/dev/null || true
+        fi
         ;;
     presentation)
-        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true >/dev/null 2>&1 || true
         set_widgets_visible false
-        notify-send "Layoff OS · Presentation" "Desktop widgets hidden and notifications paused." 2>/dev/null || true
+        if [ "$HUMOUR_FULL" = 1 ]; then
+            notify-send "Layoff OS · Presentation" "Widgets hidden and popups muted. Pretend the slides are ready." 2>/dev/null || true
+        else
+            notify-send "Layoff OS · Presentation" "Desktop widgets hidden and notifications paused." 2>/dev/null || true
+        fi
         ;;
     chill)
         save_nightcolor_prev
-        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
-        kwriteconfig6 --file kwinrc --group NightColor --key Active true
-        kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 3600
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false >/dev/null 2>&1 || true
+        kwriteconfig6 --file kwinrc --group NightColor --key Active true >/dev/null 2>&1 || true
+        kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 3600 >/dev/null 2>&1 || true
         set_widgets_visible true
         qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
-        notify-send "Layoff OS · Chill Mode" "Warm screen tone & relaxed notifications active." 2>/dev/null || true
+        if [ "$HUMOUR_FULL" = 1 ]; then
+            notify-send "Layoff OS · Chill Mode" "Warm screen tone active. Deadline officially postponed." 2>/dev/null || true
+        else
+            notify-send "Layoff OS · Chill Mode" "Warm screen tone & relaxed notifications active." 2>/dev/null || true
+        fi
         ;;
     normal)
-        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
+        kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false >/dev/null 2>&1 || true
         restore_nightcolor_prev
         set_widgets_visible true
         qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
-        notify-send "Layoff OS · Normal Mode" "Standard desktop behavior restored." 2>/dev/null || true
+        if [ "$HUMOUR_FULL" = 1 ]; then
+            notify-send "Layoff OS · Normal Mode" "Standard desktop restored. Still zero meetings." 2>/dev/null || true
+        else
+            notify-send "Layoff OS · Normal Mode" "Standard desktop behavior restored." 2>/dev/null || true
+        fi
         ;;
 esac

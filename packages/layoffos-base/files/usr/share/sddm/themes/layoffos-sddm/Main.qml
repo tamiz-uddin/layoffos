@@ -149,7 +149,6 @@ Item {
             visible: y > 0 && config.showClock === "true"
             anchors.horizontalCenter: parent.horizontalCenter
             y: (userListComponent.userList.y + mainStack.y) / 2 - height / 2
-            Layout.alignment: Qt.AlignBaseline
         }
 
         QQC2.StackView {
@@ -193,7 +192,7 @@ Item {
                 notificationMessage: {
                     const parts = [];
                     if (capsLockState.locked) {
-                        parts.push("CAPS LOCK IS ON — no need to yell at your kernel");
+                        parts.push(glassDecor.capsLockMessage(i18ndc("plasma-desktop-sddm-theme", "@info:status", "Caps Lock is on")));
                     }
                     if (root.notificationMessage) {
                         parts.push(root.notificationMessage);
@@ -279,7 +278,16 @@ Item {
             id: userPromptComponent
             Login {
                 showUsernamePrompt: true
-                notificationMessage: root.notificationMessage
+                notificationMessage: {
+                    const parts = [];
+                    if (capsLockState.locked) {
+                        parts.push(glassDecor.capsLockMessage(i18ndc("plasma-desktop-sddm-theme", "@info:status", "Caps Lock is on")));
+                    }
+                    if (root.notificationMessage) {
+                        parts.push(root.notificationMessage);
+                    }
+                    return parts.join(" • ");
+                }
                 loginScreenUiVisible: loginScreenRoot.uiVisible
                 fontSize: Kirigami.Theme.defaultFont.pointSize + 2
 

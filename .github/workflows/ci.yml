@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Shell scripts (shellcheck, errors only)
+        run: |
+          files=$(grep -rlE '^#!.*(bash|/sh)' scripts packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos packages/layoffos-base/files/etc/skel profile/airootfs/usr/local/bin profile/airootfs/root profile/profiledef.sh)
+          echo "$files"
+          shellcheck -S error $files packages/*/*.install
+
+      - name: Python scripts compile
+        run: |
+          files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py scripts/splash/*.py tests/*.py)
+          echo "$files"
+          for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-pyqt6 python3-pyqt6.qtqml python3-yaml >/dev/null
+
+      - name: Calamares configs and branding validate as YAML
+        run: |
+          /usr/bin/python3 -c 'import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob("profile/airootfs/etc/calamares/**/*.conf", recursive=True)]; print("ok")'
+          /usr/bin/python3 -c 'import sys, yaml; d = yaml.safe_load(open("profile/airootfs/etc/calamares/branding/layoffos/branding.desc")); bad = [k for k in ("strings", "images", "style") if not isinstance(d.get(k), dict)]; sys.exit("not a map: " + ", ".join(bad)) if bad else print("ok")'
+
+      - name: Unit tests
+        run: |
+          QT_QPA_PLATFORM=offscreen /usr/bin/python3 -B -m unittest discover -s tests -v

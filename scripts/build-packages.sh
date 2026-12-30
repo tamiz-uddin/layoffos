@@ -21,6 +21,7 @@ pacman -Syu --noconfirm base-devel git sassc glib2 libxml2 gtk-update-icon-cache
 if ! id builduser &>/dev/null; then
   useradd -m -G wheel -s /bin/bash builduser
   echo 'builduser ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builduser
+  chmod 440 /etc/sudoers.d/builduser
 fi
 # vinceliuice install scripts call `logname`, which fails in containers (no utmp).
 cat > /usr/local/bin/logname <<'EOF'
@@ -30,6 +31,17 @@ EOF
 chmod +x /usr/local/bin/logname
 chown -R builduser:builduser "$AUR_DIR"
 mkdir -p "$REPO_DIR"
+
+shopt -s nullglob
+
+tmp_paths=()
+cleanup() {
+  local p
+  for p in "${tmp_paths[@]}"; do
+    rm -rf "$p"
+  done
+}
+trap cleanup EXIT
 
 # KWin feature release in the Arch repos as a pkgrel suffix: 6.5.x -> 0605.
 # macos-golden-gate-kde compiles KWin effects that only work with the KWin
@@ -43,6 +55,10 @@ kwin_abi_rel() {
   v="${v#*:}"
   v="${v%-*}"
   IFS=. read -r maj min _ <<<"$v"
+  if [[ ! $maj =~ ^[0-9]+$ ]] || [[ ! $min =~ ^[0-9]+$ ]]; then
+    echo "Could not determine KWin ABI version from '$v'" >&2
+    return 1
+  fi
   printf '%02d%02d' "$maj" "$min"
 }
 
@@ -52,26 +68,64 @@ for pkg in ttf-inter macos-golden-gate-kde calamares yay-bin; do
   buildscript=PKGBUILD
   rel_suffix=""
   if [ "$pkg" = macos-golden-gate-kde ]; then
-    rel_suffix=".$(kwin_abi_rel)"
-  fi
-  ver="$(bash -c 'source PKGBUILD && echo "${pkgver}-${pkgrel}"')${rel_suffix}"
-  if ls "$REPO_DIR"/${pkg}*-"${ver}"-*.pkg.tar.zst &>/dev/null; then
-    log "SKIP: $pkg ($ver) already built"
-    continue
-  fi
-  log "BUILD: $pkg ($ver)"
-  rm -f "$REPO_DIR"/${pkg}-*.pkg.tar.zst* "$REPO_DIR"/${pkg}-debug-*.pkg.tar.zst*
-  if [ -n "$rel_suffix" ]; then
+    abi="$(kwin_abi_rel)"
+    rel_suffix=".${abi}"
     # Build from a copy with the suffixed pkgrel; the tracked PKGBUILD stays as is.
     buildscript=PKGBUILD.kwin-abi
     sed "s/^pkgrel=\(.*\)$/pkgrel=\1${rel_suffix}/" PKGBUILD > "$buildscript"
     chown builduser:builduser "$buildscript"
+    tmp_paths+=("$AUR_DIR/$pkg/$buildscript")
   fi
+
+  mapfile -t expected_paths < <(sudo -u builduser makepkg -p "$buildscript" --packagelist)
+  expected_files=()
+  expected_names=()
+  all_present=1
+  for ep in "${expected_paths[@]}"; do
+    base="${ep##*/}"
+    [[ $base == *-debug-* ]] && continue
+    expected_files+=("$base")
+    expected_names+=("$(sed -E 's/-[^-]+-[^-]+-[^-]+\.pkg\.tar\.zst$//' <<<"$base")")
+    if [ ! -f "$REPO_DIR/$base" ]; then
+      all_present=0
+    fi
+  done
+  ver="$(bash -c 'source "./$1" && echo "${pkgver}-${pkgrel}"' _ "$buildscript")"
+  if [ "${#expected_files[@]}" -gt 0 ] && [ "$all_present" = 1 ]; then
+    log "SKIP: $pkg ($ver) already built (${expected_names[*]})"
+    [ "$buildscript" = PKGBUILD ] || rm -f "$buildscript"
+    continue
+  fi
+
+  log "BUILD: $pkg ($ver)"
+  pkgdest="$(mktemp -d)"
+  tmp_paths+=("$pkgdest")
+  chown builduser:builduser "$pkgdest"
   # script(1) provides a pty: the theme install scripts call `logname`,
   # which fails without a login terminal in a container.
-  sudo -u builduser script -qec "makepkg -p $buildscript -s --noconfirm --nocheck --skippgpcheck" /dev/null
+  sudo -u builduser env PKGDEST="$pkgdest" script -qec "makepkg -p $buildscript -s --noconfirm --nocheck --skippgpcheck" /dev/null
   [ "$buildscript" = PKGBUILD ] || rm -f "$buildscript"
-  mv ./*.pkg.tar.zst "$REPO_DIR/"
+
+  built_pkgs=("$pkgdest"/*.pkg.tar.zst)
+  if [ "${#built_pkgs[@]}" -eq 0 ]; then
+    echo "makepkg produced no packages for $pkg" >&2
+    exit 1
+  fi
+  # Remove older versions of each emitted sub-package only after build succeeds.
+  for bf in "${built_pkgs[@]}"; do
+    bbase="${bf##*/}"
+    bname="$(sed -E 's/-[^-]+-[^-]+-[^-]+\.pkg\.tar\.zst$//' <<<"$bbase")"
+    for oldf in "$REPO_DIR"/*.pkg.tar.zst*; do
+      obase="${oldf##*/}"
+      ostem="${obase%.sig}"
+      oname="$(sed -E 's/-[^-]+-[^-]+-[^-]+\.pkg\.tar\.zst$//' <<<"$ostem")"
+      if [ "$oname" = "$bname" ]; then
+        rm -f "$oldf"
+      fi
+    done
+    mv "$bf" "$REPO_DIR/"
+  done
+  rm -rf "$pkgdest"
   chown -R builduser:builduser "$AUR_DIR/$pkg"
 done
 
@@ -92,12 +146,14 @@ for pkg in layoffos-keyring layoffos-base; do
   if [ -n "$(git_ status --porcelain -- "packages/$pkg")" ]; then
     ver="${ver}.dev$(date -u +%Y%m%d%H%M)"
   fi
-  if ls "$REPO_DIR/${pkg}-${ver}-"*.pkg.tar.zst &>/dev/null; then
+  existing=("$REPO_DIR/${pkg}-${ver}-"*.pkg.tar.zst)
+  if [ "${#existing[@]}" -gt 0 ]; then
     log "SKIP: $pkg ($ver) already built"
     continue
   fi
   log "BUILD: $pkg ($ver)"
   build="$(mktemp -d)"
+  tmp_paths+=("$build")
   cp -r "$src/." "$build/"
   sed -i "s/^pkgver=.*/pkgver=${ver}/" "$build/PKGBUILD"
   chown -R builduser:builduser "$build"
@@ -120,8 +176,16 @@ done
 sign_args=()
 if [ -n "${LAYOFFOS_SIGN_KEY:-}" ]; then
   log "Signing packages with ${LAYOFFOS_SIGN_KEY}"
+  key_upper="${LAYOFFOS_SIGN_KEY^^}"
   for f in "${pkgs[@]}"; do
-    if [ ! -f "$f.sig" ] || ! gpg --batch --verify "$f.sig" "$f" &>/dev/null; then
+    valid=0
+    if [ -f "$f.sig" ]; then
+      if gpg --batch --status-fd 1 --verify "$f.sig" "$f" 2>/dev/null \
+          | awk -v k="$key_upper" '$1=="[GNUPG:]" && $2=="VALIDSIG" && (toupper($3)==k || toupper($12)==k){found=1} END{exit !found}'; then
+        valid=1
+      fi
+    fi
+    if [ "$valid" -eq 0 ]; then
       rm -f "$f.sig"
       gpg --batch --yes --detach-sign --no-armor --local-user "$LAYOFFOS_SIGN_KEY" "$f"
     fi

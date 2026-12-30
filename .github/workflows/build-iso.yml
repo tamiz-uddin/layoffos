@@ -39,6 +39,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,11 +48,11 @@ jobs:
         run: |
           files=$(grep -rlE '^#!.*(bash|/sh)' scripts packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos packages/layoffos-base/files/etc/skel profile/airootfs/usr/local/bin profile/airootfs/root profile/profiledef.sh)
           echo "$files"
-          shellcheck -S error $files
+          shellcheck -S error $files packages/*/*.install
 
       - name: Python scripts compile
         run: |
-          files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py)
+          files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py scripts/splash/*.py tests/*.py)
           echo "$files"
           for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
 
@@ -63,17 +64,17 @@ jobs:
 
       - name: Calamares configs parse as YAML
         run: |
-          python3 -m pip install --quiet pyyaml
-          python3 -c 'import glob, sys, yaml; [yaml.safe_load(open(f)) for f in glob.glob("profile/airootfs/etc/calamares/**/*.conf", recursive=True)]; print("ok")'
+          /usr/bin/python3 -c 'import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob("profile/airootfs/etc/calamares/**/*.conf", recursive=True)]; print("ok")'
 
       - name: Calamares branding has the sections Calamares requires
         run: |
           # Calamares exits at startup unless strings, images and style are maps.
-          python3 -c 'import sys, yaml; d = yaml.safe_load(open("profile/airootfs/etc/calamares/branding/layoffos/branding.desc")); bad = [k for k in ("strings", "images", "style") if not isinstance(d.get(k), dict)]; sys.exit("not a map: " + ", ".join(bad)) if bad else print("ok")'
+          /usr/bin/python3 -c 'import sys, yaml; d = yaml.safe_load(open("profile/airootfs/etc/calamares/branding/layoffos/branding.desc")); bad = [k for k in ("strings", "images", "style") if not isinstance(d.get(k), dict)]; sys.exit("not a map: " + ", ".join(bad)) if bad else print("ok")'
 
   build-iso:
     needs: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Maximize free disk space on runner
         run: |
@@ -93,7 +94,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: aur-repo
-          key: aur-repo-${{ hashFiles('aur/calamares/PKGBUILD', 'aur/ttf-inter/PKGBUILD', 'aur/macos-golden-gate-kde/PKGBUILD', 'aur/yay-bin/PKGBUILD') }}
+          key: aur-repo-${{ hashFiles('aur/calamares/PKGBUILD', 'aur/calamares/kpmcore-26.12.patch', 'aur/ttf-inter/PKGBUILD', 'aur/macos-golden-gate-kde/PKGBUILD', 'aur/yay-bin/PKGBUILD') }}
           restore-keys: |
             aur-repo-
 
@@ -119,7 +120,7 @@ jobs:
       - name: Build local AUR packages
         run: |
           if [ "${{ inputs.rebuild_golden_gate }}" = "true" ]; then
-            docker exec layoffos-build bash -c 'rm -f /work/aur-repo/x86_64/macos-golden-gate-kde-*.pkg.tar.zst'
+            docker exec layoffos-build bash -c 'rm -f /work/aur-repo/x86_64/macos-golden-gate-kde-*.pkg.tar.zst*'
           fi
           docker exec layoffos-build bash /work/scripts/build-packages.sh
           sudo chown -R "$(id -u):$(id -g)" aur-repo
@@ -186,6 +187,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh workflow run mirror-iso.yml \
+            --ref "${{ github.ref_name }}" \
             -f tag="build-${{ github.run_number }}" \
             -f publish_huggingface="${{ inputs.publish_huggingface }}" \
             -f publish_sourceforge="${{ inputs.publish_sourceforge }}" \

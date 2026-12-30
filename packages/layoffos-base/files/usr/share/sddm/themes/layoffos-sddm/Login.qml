@@ -112,7 +112,7 @@ SessionManagementScreen {
                 }
             }
 
-            visible: root.showUsernamePrompt || userList.currentItem.needsPassword
+            visible: root.showUsernamePrompt || (userList.currentItem ? userList.currentItem.needsPassword : true)
 
             Keys.onEscapePressed: {
                 mainStack.currentItem.forceActiveFocus();
@@ -148,7 +148,7 @@ SessionManagementScreen {
 
             icon.name: text.length === 0 ? (root.LayoutMirroring.enabled ? "go-previous" : "go-next") : ""
 
-            text: root.showUsernamePrompt || userList.currentItem.needsPassword ? "" : i18nc("@action:button", "Log In")
+            text: root.showUsernamePrompt || (userList.currentItem ? userList.currentItem.needsPassword : true) ? "" : i18ndc("plasma-desktop-sddm-theme", "@action:button", "Log In")
             onClicked: startLogin()
             Keys.onEnterPressed: clicked()
             Keys.onReturnPressed: clicked()

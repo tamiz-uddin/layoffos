@@ -21,15 +21,18 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
-from glass_ui import GlassWindow
+from glass_ui import GlassWindow, set_desktop_name
 
 _OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
     ast.Mult: operator.mul,
     ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
     ast.Pow: operator.pow,
     ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
 }
 
 _FIELD_CODES_RE = re.compile(r"\s+%[fFuUdDnNickvm]")
@@ -44,28 +47,37 @@ class CommandEntry:
 
 
 COMMANDS: tuple[CommandEntry, ...] = (
+    CommandEntry("Layoff Lounge", "Days without a meeting, excuses, quick controls & personality", ("lounge", "hub", "layoff lounge"), "lounge"),
     CommandEntry("Frosted Glass (65%)", "Set Liquid Glass preset to Frosted", ("frosted glass", "glass", "preset"), "frosted glass"),
     CommandEntry("Clear Glass (25%)", "Set Liquid Glass preset to Clear", ("clear glass", "glass", "preset"), "clear glass"),
     CommandEntry("Tinted Glass (90%)", "Set Liquid Glass preset to Tinted", ("tinted glass", "glass", "preset"), "tinted glass"),
     CommandEntry("Reduce Transparency On", "Switch to solid high-contrast surfaces", ("reduce transparency on", "solid mode"), "reduce transparency on"),
     CommandEntry("Reduce Transparency Off", "Re-enable translucent Liquid Glass", ("reduce transparency off",), "reduce transparency off"),
     CommandEntry("Liquid Glass Appearance", "Open Liquid Glass controls", ("glass settings", "appearance"), "glass settings"),
+    CommandEntry("Performance Settings", "Tune Full / Lite profile and battery saver", ("performance", "speed", "fps"), "performance"),
+    CommandEntry("Lite Mode", "Turn heavy glass effects off for speed or battery", ("lite mode", "lite", "fast mode"), "lite mode"),
+    CommandEntry("Full Mode", "Turn all Golden Gate glass effects back on", ("full mode", "full effects"), "full mode"),
     CommandEntry("Restore Top Bar & Dock", "Self-heal panels and dock layout", ("fix dock", "restore panels", "fix top bar"), "fix dock"),
     CommandEntry("Deep Work Mode", "Enable Do Not Disturb focus mode", ("deep work", "focus"), "deep work"),
     CommandEntry("Presentation Mode", "Hide desktop widgets & mute popups", ("presentation", "focus"), "presentation"),
     CommandEntry("Chill Mode", "Warm Night Shift & relaxed alerts", ("chill", "night"), "chill"),
     CommandEntry("Normal Mode", "Restore standard desktop behavior", ("normal mode",), "normal mode"),
     CommandEntry("Toggle Ghost Mode", "Zero-trace privacy session toggle", ("ghost", "privacy"), "ghost"),
+    CommandEntry("Meeting Excuse", "Generate & copy a witty meeting decline excuse", ("excuse", "decline", "ooo", "skip meeting"), "excuse"),
+    CommandEntry("Layoff One-Liner", "Display a random terminal quote", ("quote", "joke", "one-liner"), "quote"),
     CommandEntry("Open DropShelf", "Floating staging shelf for files & snippets", ("dropshelf", "drop shelf"), "dropshelf"),
     CommandEntry("Software Update", "Check Arch & Layoff OS updates", ("update", "software update"), "update"),
+    CommandEntry("Hardware Drivers", "Inspect optional NVIDIA / VM drivers", ("drivers", "nvidia", "gpu"), "drivers"),
     CommandEntry("About Layoff OS", "System info & quick settings", ("about",), "about"),
     CommandEntry("Developer Setup", "Install optional toolchains via pacman", ("dev setup", "developer"), "dev setup"),
     CommandEntry("Screenshot (Region)", "Capture selected screen area", ("screenshot", "capture", "spectacle"), "screenshot"),
     CommandEntry("Lock Screen", "Lock current session", ("lock", "lock screen"), "lock screen"),
     CommandEntry("Sleep", "Suspend computer to RAM", ("sleep", "suspend"), "sleep"),
     CommandEntry("Empty Trash", "Clear user Trash bin", ("empty trash", "trash"), "empty trash"),
-    CommandEntry("Wi-Fi On / Off", "Toggle wireless networking", ("wifi on", "wifi off", "turn on wifi", "turn off wifi"), "wifi off"),
-    CommandEntry("Bluetooth On / Off", "Toggle Bluetooth radio", ("bluetooth on", "bluetooth off"), "bluetooth off"),
+    CommandEntry("Wi-Fi On", "Enable wireless networking", ("wifi on", "turn on wifi", "enable wifi"), "wifi on"),
+    CommandEntry("Wi-Fi Off", "Disable wireless networking", ("wifi off", "turn off wifi", "disable wifi"), "wifi off"),
+    CommandEntry("Bluetooth On", "Enable Bluetooth radio", ("bluetooth on", "turn on bluetooth"), "bluetooth on"),
+    CommandEntry("Bluetooth Off", "Disable Bluetooth radio", ("bluetooth off", "turn off bluetooth"), "bluetooth off"),
     CommandEntry("Show Local IP", "Display active local IPv4 address", ("my ip", "ip"), "my ip"),
 )
 
@@ -101,10 +113,14 @@ def save_history(items: list[str]) -> None:
 
 def _safe_eval(expr: str) -> float | None:
     def _eval(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
             return node.value
         if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
-            return _OPS[type(node.op)](_eval(node.left), _eval(node.right))
+            left = _eval(node.left)
+            right = _eval(node.right)
+            if isinstance(node.op, ast.Pow) and (abs(left) > 1e9 or abs(right) > 1000):
+                raise ValueError("Exponent too large")
+            return _OPS[type(node.op)](left, right)
         if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
             return _OPS[type(node.op)](_eval(node.operand))
         raise ValueError("Unsupported")
@@ -113,6 +129,48 @@ def _safe_eval(expr: str) -> float | None:
         return _eval(ast.parse(expr, mode="eval").body)
     except Exception:
         return None
+
+
+def _spawn(cmd: list[str], ok_msg: str, close_after: bool = True) -> tuple[str, bool]:
+    try:
+        subprocess.Popen(cmd, start_new_session=True)
+        return (ok_msg, close_after)
+    except OSError:
+        return (f"Command not available: {cmd[0]}", False)
+
+
+def _brightness_raw_value(percent: int) -> int:
+    max_val = 10000
+    try:
+        res = subprocess.run(
+            [
+                "qdbus6",
+                "org.kde.Solid.PowerManagement",
+                "/org/kde/Solid/PowerManagement/Actions/BrightnessControl",
+                "org.kde.Solid.PowerManagement.Actions.BrightnessControl.brightnessMax",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2,
+        )
+        if res.returncode == 0 and res.stdout.strip().isdigit():
+            parsed = int(res.stdout.strip())
+            if parsed > 0:
+                max_val = parsed
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return round(max_val * percent / 100)
+
+
+def _quote_cmd(flag: str, fallback: str) -> str:
+    try:
+        res = subprocess.run(["/usr/bin/layoffos-quote", flag], capture_output=True, text=True, check=False, timeout=2)
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return fallback
 
 
 def discover_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str, str]]:
@@ -126,7 +184,7 @@ def discover_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str, st
         if not d.is_dir():
             continue
         for desktop in sorted(d.glob("*.desktop")):
-            cp = configparser.ConfigParser(interpolation=None)
+            cp = configparser.ConfigParser(interpolation=None, strict=False)
             cp.optionxform = str
             try:
                 cp.read(desktop, encoding="utf-8")
@@ -185,115 +243,112 @@ def filter_suggestions(
 def _run_command(text: str) -> tuple[str, bool]:
     q = text.strip().lower()
     if not q:
-        return ("Try: 'frosted glass', 'fix dock', 'ghost', 'lock', 'wifi off', or '25*14'", False)
+        return ("Try: 'lounge', 'frosted glass', 'excuse', 'ghost', 'wifi on', or '25*14'", False)
 
     if any(w in q for w in ("dark mode", "switch to dark", "dark theme")):
-        subprocess.Popen(["mac-tahoe-theme-switch", "dark"])
-        return ("Golden Gate Dark is active", True)
+        return _spawn(["mac-tahoe-theme-switch", "dark"], "Golden Gate Dark is active")
     if any(w in q for w in ("light mode", "switch to light", "light theme")):
         return ("Layoff OS has only Golden Gate Dark", False)
+    if "lounge" in q or q == "hub" or "layoff hub" in q:
+        return _spawn(["/usr/bin/layoffos-hub"], "Opened Layoff Lounge")
     if "clear glass" in q:
-        subprocess.Popen(["/usr/bin/layoffos-glass", "--preset", "clear"])
-        return ("Liquid Glass set to Clear (25%)", True)
+        return _spawn(["/usr/bin/layoffos-glass", "--preset", "clear"], "Liquid Glass set to Clear (25%)")
     if "frosted glass" in q:
-        subprocess.Popen(["/usr/bin/layoffos-glass", "--preset", "frosted"])
-        return ("Liquid Glass set to Frosted (65%)", True)
+        return _spawn(["/usr/bin/layoffos-glass", "--preset", "frosted"], "Liquid Glass set to Frosted (65%)")
     if "tinted glass" in q:
-        subprocess.Popen(["/usr/bin/layoffos-glass", "--preset", "tinted"])
-        return ("Liquid Glass set to Tinted (90%)", True)
+        return _spawn(["/usr/bin/layoffos-glass", "--preset", "tinted"], "Liquid Glass set to Tinted (90%)")
     mg = re.search(r"glass\s+(\d{1,3})", q)
     if mg:
         val = max(0, min(100, int(mg.group(1))))
-        subprocess.Popen(["/usr/bin/layoffos-glass", "--opacity", str(val)])
-        return (f"Liquid Glass opacity set to {val}%", True)
+        return _spawn(["/usr/bin/layoffos-glass", "--opacity", str(val)], f"Liquid Glass opacity set to {val}%")
     if "reduce transparency on" in q or "solid mode" in q:
-        subprocess.Popen(["/usr/bin/layoffos-glass", "--reduce-transparency", "on"])
-        return ("Reduce Transparency enabled", True)
+        return _spawn(["/usr/bin/layoffos-glass", "--reduce-transparency", "on"], "Reduce Transparency enabled")
     if "reduce transparency off" in q:
-        subprocess.Popen(["/usr/bin/layoffos-glass", "--reduce-transparency", "off"])
-        return ("Reduce Transparency disabled", True)
+        return _spawn(["/usr/bin/layoffos-glass", "--reduce-transparency", "off"], "Reduce Transparency disabled")
     if "glass settings" in q or "appearance" in q:
-        subprocess.Popen(["/usr/bin/layoffos-glass"])
-        return ("Opened Liquid Glass Appearance", True)
+        return _spawn(["/usr/bin/layoffos-glass"], "Opened Liquid Glass Appearance")
+    if "lite mode" in q or q == "lite":
+        return _spawn(["/usr/bin/layoffos-performance", "lite"], "Switched to Lite mode")
+    if "full mode" in q or "full effects" in q:
+        return _spawn(["/usr/bin/layoffos-performance", "full"], "Switched to Full mode")
+    if "performance" in q:
+        return _spawn(["/usr/bin/layoffos-performance"], "Opened Performance Settings")
     if "fix dock" in q or "restore panels" in q or "fix top bar" in q:
-        subprocess.Popen(["/usr/bin/layoffos-restore-panels", "--force"])
-        return ("Restoring Golden Gate top bar & dock", True)
+        return _spawn(["/usr/bin/layoffos-restore-panels", "--force"], "Restoring Golden Gate top bar & dock")
     if "screenshot" in q:
-        subprocess.Popen(["spectacle", "-r", "-d", "250"])
-        return ("Launched region screenshot", True)
+        return _spawn(["spectacle", "-r", "-d", "250"], "Launched region screenshot")
     if q in ("lock", "lock screen") or "lock screen" in q:
-        subprocess.Popen(["loginctl", "lock-session"])
-        return ("Locked session", True)
+        return _spawn(["loginctl", "lock-session"], "Locked session")
     if q in ("sleep", "suspend"):
-        subprocess.Popen(["systemctl", "suspend"])
-        return ("Suspending system", True)
+        return _spawn(["systemctl", "suspend"], "Suspending system")
     if "empty trash" in q:
-        subprocess.Popen(["kioclient", "emptyTrash"])
-        return ("Emptying Trash", True)
+        return _spawn(["kioclient", "emptyTrash"], "Emptying Trash")
     if "volume mute" in q or q == "mute":
-        subprocess.Popen(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
-        return ("Toggled audio mute", True)
+        return _spawn(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], "Toggled audio mute")
     mv = re.search(r"volume\s+(\d{1,3})", q)
     if mv:
         vol = max(0, min(100, int(mv.group(1))))
-        subprocess.Popen(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{vol}%"])
-        return (f"Volume set to {vol}%", True)
+        return _spawn(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{vol}%"], f"Volume set to {vol}%")
     mb = re.search(r"brightness\s+(\d{1,3})", q)
     if mb:
         br = max(10, min(100, int(mb.group(1))))
-        subprocess.Popen(["qdbus6", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/BrightnessControl",
-                          "org.kde.Solid.PowerManagement.Actions.BrightnessControl.setBrightness", str(br * 100)])
-        return (f"Brightness target {br}%", True)
-    if "wifi off" in q or "turn off wifi" in q:
-        subprocess.Popen(["nmcli", "radio", "wifi", "off"])
-        return ("Wi-Fi turned off", True)
-    if "wifi on" in q or "turn on wifi" in q:
-        subprocess.Popen(["nmcli", "radio", "wifi", "on"])
-        return ("Wi-Fi turned on", True)
-    if "bluetooth off" in q:
-        subprocess.Popen(["bluetoothctl", "power", "off"])
-        return ("Bluetooth turned off", True)
-    if "bluetooth on" in q:
-        subprocess.Popen(["bluetoothctl", "power", "on"])
-        return ("Bluetooth turned on", True)
+        raw = _brightness_raw_value(br)
+        return _spawn(
+            [
+                "qdbus6",
+                "org.kde.Solid.PowerManagement",
+                "/org/kde/Solid/PowerManagement/Actions/BrightnessControl",
+                "org.kde.Solid.PowerManagement.Actions.BrightnessControl.setBrightness",
+                str(raw),
+            ],
+            f"Brightness target {br}%",
+        )
+    if "wifi off" in q or "turn off wifi" in q or "disable wifi" in q:
+        return _spawn(["nmcli", "radio", "wifi", "off"], "Wi-Fi turned off")
+    if "wifi on" in q or "turn on wifi" in q or "enable wifi" in q:
+        return _spawn(["nmcli", "radio", "wifi", "on"], "Wi-Fi turned on")
+    if "bluetooth off" in q or "turn off bluetooth" in q:
+        return _spawn(["bluetoothctl", "power", "off"], "Bluetooth turned off")
+    if "bluetooth on" in q or "turn on bluetooth" in q:
+        return _spawn(["bluetoothctl", "power", "on"], "Bluetooth turned on")
     m = re.search(r"kill\s+port\s+(\d+)", q)
     if m:
         port = m.group(1)
-        subprocess.Popen(["fuser", "-k", f"{port}/tcp"])
-        return (f"Sent kill signal to TCP port {port}", True)
+        return _spawn(["fuser", "-k", f"{port}/tcp"], f"Sent kill signal to TCP port {port}")
     if "deep work" in q:
-        subprocess.Popen(["/usr/bin/layoffos-mode", "deepwork"])
-        return ("Activated Deep Work mode", True)
+        return _spawn(["/usr/bin/layoffos-mode", "deepwork"], "Activated Deep Work mode")
     if "presentation" in q:
-        subprocess.Popen(["/usr/bin/layoffos-mode", "presentation"])
-        return ("Activated Presentation mode", True)
+        return _spawn(["/usr/bin/layoffos-mode", "presentation"], "Activated Presentation mode")
     if "chill" in q:
-        subprocess.Popen(["/usr/bin/layoffos-mode", "chill"])
-        return ("Activated Chill mode", True)
+        return _spawn(["/usr/bin/layoffos-mode", "chill"], "Activated Chill mode")
     if "normal mode" in q:
-        subprocess.Popen(["/usr/bin/layoffos-mode", "normal"])
-        return ("Restored Normal mode", True)
+        return _spawn(["/usr/bin/layoffos-mode", "normal"], "Restored Normal mode")
     if "ghost" in q:
-        subprocess.Popen(["/usr/bin/layoffos-ghost"])
-        return ("Toggled Ghost Mode", True)
+        return _spawn(["/usr/bin/layoffos-ghost"], "Toggled Ghost Mode")
+    if "excuse" in q or "ooo" in q or "skip meeting" in q:
+        return ("COPY: " + _quote_cmd("--excuse", "My kernel declined this meeting automatically."), False)
+    if "quote" in q or "joke" in q or "one-liner" in q:
+        return ("COPY: " + _quote_cmd("--force", "0 meetings waiting."), False)
+    if "drivers" in q or "driver" in q:
+        try:
+            res = subprocess.run(["/usr/bin/layoffos-drivers", "list"], capture_output=True, text=True, check=False, timeout=5)
+            first = (res.stdout or res.stderr).strip().splitlines()[0] if (res.stdout or res.stderr).strip() else "Checked hardware drivers."
+            return (first, False)
+        except (OSError, subprocess.TimeoutExpired):
+            return ("layoffos-drivers unavailable", False)
     if "dropshelf" in q or "drop shelf" in q:
-        subprocess.Popen(["/usr/bin/layoffos-dropshelf"])
-        return ("Opened DropShelf", True)
+        return _spawn(["/usr/bin/layoffos-dropshelf"], "Opened DropShelf")
     if "update" in q:
-        subprocess.Popen(["/usr/bin/layoffos-updater"])
-        return ("Opened Software Update", True)
+        return _spawn(["/usr/bin/layoffos-updater"], "Opened Software Update")
     if "about" in q:
-        subprocess.Popen(["/usr/bin/layoffos-about"])
-        return ("Opened About Layoff OS", True)
+        return _spawn(["/usr/bin/layoffos-about"], "Opened About Layoff OS")
     if "dev setup" in q or "developer" in q:
-        subprocess.Popen(["/usr/bin/layoffos-dev-setup"])
-        return ("Opened Developer Setup", True)
+        return _spawn(["/usr/bin/layoffos-dev-setup"], "Opened Developer Setup")
     if "my ip" in q or q == "ip":
         try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(("1.1.1.1", 80))
-            ip = s.getsockname()[0]
-            s.close()
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("1.1.1.1", 80))
+                ip = s.getsockname()[0]
             return (f"Local IP: {ip}", False)
         except OSError:
             return ("Offline / no route", False)
@@ -302,14 +357,14 @@ def _run_command(text: str) -> tuple[str, bool]:
     if val is not None:
         return (f"= {val}", False)
 
-    return ("Unknown command. Try: frosted glass, fix dock, ghost, lock, wifi off, my ip", False)
+    return ("Unknown command. Try: lounge, excuse, frosted glass, ghost, wifi on, my ip", False)
 
 
 class AskWindow(GlassWindow):
     _apps_loaded = pyqtSignal(list)
 
     def __init__(self) -> None:
-        super().__init__("Ask Layoff OS", 580, 336, frameless=True, accent_rim=True, draggable=True)
+        super().__init__("Ask Layoff OS", 580, 356, frameless=True, accent_rim=True, draggable=True)
         self._apps: list[tuple[str, str, str]] = []
         self._history = load_history()
 
@@ -318,7 +373,7 @@ class AskWindow(GlassWindow):
         layout.setSpacing(8)
 
         self.input = QLineEdit()
-        self.input.setPlaceholderText("Ask Layoff OS… ('frosted glass', 'fix dock', 'ghost', '25*14', or app name)")
+        self.input.setPlaceholderText("Ask Layoff OS… ('lounge', 'excuse', 'frosted glass', '25*14', or app)")
         self.input.setFont(QFont("Inter", 13))
         self.input.textChanged.connect(self._update_suggestions)
         self.input.returnPressed.connect(self.on_enter)
@@ -332,6 +387,7 @@ class AskWindow(GlassWindow):
 
         self.result = QLabel("Enter to run · ↑/↓ to pick · Esc to close")
         self.result.setObjectName("SubtitleLabel")
+        self.result.setWordWrap(True)
         layout.addWidget(self.result)
 
         self._apps_loaded.connect(self._on_apps_loaded)
@@ -389,12 +445,19 @@ class AskWindow(GlassWindow):
 
     def _execute_query(self, query: str) -> None:
         msg, close_after = _run_command(query)
-        self.result.setText(msg)
-        if msg.startswith("= "):
+        if msg.startswith("COPY: "):
+            body = msg[6:].strip()
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(body)
+            self.result.setText(f"{body} (copied)")
+        elif msg.startswith("= "):
             cb = QApplication.clipboard()
             if cb is not None:
                 cb.setText(msg[2:].strip())
             self.result.setText(f"{msg} (copied)")
+        else:
+            self.result.setText(msg)
         if query:
             self._record_history(query)
         if close_after:
@@ -423,8 +486,6 @@ class AskWindow(GlassWindow):
         query = self.input.text().strip()
         cur = self.suggestions.currentItem()
         if cur is not None:
-            entry = cur.data(Qt.ItemDataRole.UserRole)
-            # Direct numeric/regex commands (like `glass 40`, `kill port 3000`, `volume 50`) run verbatim
             if query and any(tok in query.lower() for tok in ("glass ", "kill port", "volume ", "brightness ")):
                 self._execute_query(query)
                 return
@@ -435,9 +496,12 @@ class AskWindow(GlassWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-ask")
     win = AskWindow()
-    screen = app.primaryScreen().availableGeometry()
-    win.move(screen.center().x() - win.width() // 2, screen.top() + int(screen.height() * 0.22))
+    screen = app.primaryScreen()
+    if screen is not None:
+        geo = screen.availableGeometry()
+        win.move(geo.center().x() - win.width() // 2, geo.top() + int(geo.height() * 0.22))
     win.show()
     win.activateWindow()
     win.input.setFocus()

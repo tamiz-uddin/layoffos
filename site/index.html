@@ -4,27 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Layoff OS: Arch Linux with a Golden Gate Liquid Glass desktop</title>
-<meta name="description" content="Layoff OS is an Arch Linux distribution with KDE Plasma 6, the Golden Gate Liquid Glass look, a graphical installer and signed updates through pacman.">
+<meta name="description" content="Layoff OS is an Arch Linux distribution with KDE Plasma 6, the Golden Gate Liquid Glass look, a graphical installer, playful personality controls and signed updates through pacman.">
 <meta name="theme-color" content="#08080b">
 <meta property="og:title" content="Layoff OS">
 <meta property="og:description" content="Arch Linux with a Golden Gate Liquid Glass desktop. KDE Plasma 6, dark only, signed pacman updates.">
-<meta property="og:image" content="images/desktop.jpg">
+<meta property="og:image" content="https://tamiz-uddin.github.io/layoffos/images/desktop.jpg">
 <link rel="icon" type="image/png" href="images/logo.png">
 <style>
   :root {
     --bg: #08080b;
-    --bg-2: #0e0e13;
     --surface: rgba(255, 255, 255, 0.045);
     --surface-2: rgba(255, 255, 255, 0.07);
     --border: rgba(255, 255, 255, 0.09);
     --border-strong: rgba(255, 255, 255, 0.16);
     --text: #ededf0;
     --muted: #a3a3ad;
-    --faint: #6f6f7a;
+    --faint: #858592;
     --copper: #d8955f;
     --copper-2: #f2c48d;
-    --copper-deep: #9a5a32;
-    --navy: #1b2340;
     --radius: 22px;
     --radius-sm: 14px;
     --max: 1160px;
@@ -55,29 +52,57 @@
       radial-gradient(40rem 30rem at 50% 110%, rgba(216, 149, 95, 0.10), transparent 60%),
       var(--bg);
   }
+  .skip-link {
+    position: absolute; left: -9999px; top: 8px; z-index: 100;
+    padding: 10px 16px; border-radius: 999px;
+    background: var(--copper-2); color: #1a0f07; font-weight: 600;
+  }
+  .skip-link:focus { left: 12px; }
   a { color: var(--copper-2); text-decoration: none; }
   a:hover { text-decoration: underline; text-underline-offset: 3px; }
   :focus-visible { outline: 2px solid var(--copper-2); outline-offset: 3px; border-radius: 8px; }
   img { max-width: 100%; height: auto; display: block; }
   code, pre { font-family: var(--mono); font-size: 0.86em; }
   .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+  main { overflow-x: clip; }
 
   /* Navigation */
   .nav {
     position: sticky; top: 0; z-index: 10;
     backdrop-filter: saturate(160%) blur(18px);
     -webkit-backdrop-filter: saturate(160%) blur(18px);
-    background: rgba(8, 8, 11, 0.62);
+    background: rgba(8, 8, 11, 0.68);
     border-bottom: 1px solid var(--border);
   }
-  .nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+  .nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; position: relative; }
   .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; letter-spacing: -0.01em; }
   .brand:hover { text-decoration: none; }
   .brand img { width: 28px; height: 28px; }
   .nav-links { display: flex; gap: 22px; margin-left: auto; }
   .nav-links a { color: var(--muted); font-size: 15px; }
   .nav-links a:hover { color: var(--text); text-decoration: none; }
-  @media (max-width: 760px) { .nav-links { display: none; } .nav .btn { margin-left: auto; } }
+  .mobile-nav { display: none; margin-left: auto; position: relative; }
+  .mobile-nav summary {
+    list-style: none; cursor: pointer; padding: 7px 14px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); font-size: 14px; font-weight: 550;
+  }
+  .mobile-nav summary::-webkit-details-marker { display: none; }
+  .mobile-nav summary::after { content: none; }
+  .mobile-nav .mobile-panel {
+    position: absolute; right: 0; top: calc(100% + 10px); min-width: 190px;
+    display: grid; gap: 4px; padding: 10px;
+    border-radius: var(--radius-sm);
+    background: rgba(14, 14, 19, 0.96);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  }
+  .mobile-nav .mobile-panel a { color: var(--muted); padding: 8px 12px; border-radius: 8px; font-size: 15px; }
+  .mobile-nav .mobile-panel a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+  @media (max-width: 760px) {
+    .nav-links { display: none; }
+    .mobile-nav { display: block; }
+    .nav .wrap { gap: 12px; }
+  }
 
   /* Buttons */
   .btn {
@@ -99,7 +124,7 @@
   .btn svg { width: 18px; height: 18px; flex: none; }
 
   /* Hero */
-  .hero { padding: 88px 0 40px; text-align: center; }
+  .hero { padding: 88px 0 40px; text-align: center; overflow-x: clip; }
   .eyebrow {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 6px 14px; border-radius: 999px;
@@ -142,7 +167,7 @@
   .facts b { color: var(--text); font-weight: 600; }
 
   /* Sections */
-  section { padding: 110px 0 0; }
+  section { padding: 104px 0 0; }
   .kicker { color: var(--copper); font-weight: 600; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
   h2 { font-size: clamp(32px, 4.4vw, 50px); line-height: 1.08; letter-spacing: -0.03em; margin: 10px 0 16px; font-weight: 700; }
   .sub { color: var(--muted); max-width: 640px; margin: 0; font-size: 18px; }
@@ -170,9 +195,8 @@
   .grid-4 { grid-template-columns: repeat(4, 1fr); }
   .grid-3 { grid-template-columns: repeat(3, 1fr); }
   .grid-2 { grid-template-columns: repeat(2, 1fr); }
-  .span-2 { grid-column: span 2; }
   @media (max-width: 980px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-3 { grid-template-columns: 1fr; } }
-  @media (max-width: 640px) { .grid-4, .grid-2 { grid-template-columns: 1fr; } .span-2 { grid-column: auto; } }
+  @media (max-width: 640px) { .grid-4, .grid-2 { grid-template-columns: 1fr; } }
 
   /* Split feature with image */
   .split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 56px; align-items: center; }
@@ -185,18 +209,64 @@
     background: rgba(216, 149, 95, 0.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23f2c48d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 10.5l3 3 6-7'/%3E%3C/svg%3E") center/14px no-repeat;
   }
 
-  /* Steps */
+  /* Interactive personality pill */
+  .personality-box {
+    max-width: 780px; margin: 40px auto 0; padding: 28px;
+    border-radius: 26px; text-align: center;
+    background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+  }
+  .pill-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 650;
+    letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--copper-2); background: rgba(216, 149, 95, 0.15); border: 1px solid rgba(242, 196, 141, 0.32);
+  }
+  .pill-quote {
+    margin: 18px auto; min-height: 2.8em; max-width: 58ch;
+    font-size: clamp(18px, 2.3vw, 22px); color: var(--text); font-weight: 550; line-height: 1.4;
+  }
+  .pill-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
+  /* Keyboard shortcuts */
+  .kbd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 38px; }
+  @media (max-width: 900px) { .kbd-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 580px) { .kbd-grid { grid-template-columns: 1fr; } }
+  .kbd-item {
+    display: flex; flex-direction: column; gap: 8px; padding: 18px 20px;
+    border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border);
+  }
+  .kbd-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  kbd {
+    display: inline-block; padding: 3px 9px; border-radius: 7px;
+    font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--copper-2);
+    background: rgba(0, 0, 0, 0.45); border: 1px solid var(--border-strong);
+    box-shadow: 0 2px 0 rgba(255,255,255,0.06);
+  }
+  .kbd-item span { color: var(--muted); font-size: 14.5px; }
+
+  /* Steps & Code copy */
   .step-num {
     width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
     font-weight: 700; font-size: 15px; color: #1a0f07;
     background: linear-gradient(180deg, var(--copper-2), var(--copper));
   }
+  .pre-wrap { position: relative; margin-top: 16px; }
   pre {
-    margin: 16px 0 0; padding: 14px 16px; border-radius: var(--radius-sm);
+    margin: 0; padding: 14px 72px 14px 16px; border-radius: var(--radius-sm);
     background: rgba(0, 0, 0, 0.45); border: 1px solid var(--border);
     color: #e7d3bf; overflow-x: auto; line-height: 1.55; white-space: pre;
   }
   .card pre { font-size: 13px; }
+  .copy-btn {
+    position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 8px;
+    font-family: var(--font); font-size: 12px; font-weight: 600; cursor: pointer;
+    color: var(--muted); background: rgba(255,255,255,0.08); border: 1px solid var(--border-strong);
+    transition: background .15s ease, color .15s ease;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,0.16); color: var(--text); }
+  .copy-btn.copied { color: #5fd38d; border-color: rgba(95, 211, 141, 0.4); }
   p code, li code, td code { background: rgba(255,255,255,0.07); border: 1px solid var(--border); padding: 1px 6px; border-radius: 6px; color: var(--text); }
 
   /* Update flow */
@@ -209,7 +279,7 @@
   .flow .node span { color: var(--muted); font-size: 13.5px; }
   .flow .arrow { flex: 0 0 34px; display: grid; place-items: center; color: var(--copper); }
   .flow .arrow svg { width: 20px; height: 20px; }
-  @media (max-width: 760px) { .flow { flex-direction: column; align-items: center; } .flow .node { max-width: 360px; width: 100%; } .flow .arrow { transform: rotate(90deg); height: 34px; } }
+  @media (max-width: 820px) { .flow { flex-direction: column; align-items: center; } .flow .node { max-width: 360px; width: 100%; } .flow .arrow { transform: rotate(90deg); height: 34px; } }
   .fpr {
     margin-top: 28px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center;
     color: var(--muted); font-size: 14.5px;
@@ -230,25 +300,26 @@
   @media (max-width: 760px) { .alt { grid-template-columns: 1fr; } .download { padding: 30px 20px; } }
 
   /* FAQ */
-  details {
+  details.faq-item {
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
     padding: 18px 22px;
   }
-  details + details { margin-top: 12px; }
-  summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
-  summary::-webkit-details-marker { display: none; }
-  summary::after { content: "+"; color: var(--copper); font-size: 22px; line-height: 1; }
-  details[open] summary::after { content: "\2212"; }
-  details p { color: var(--muted); margin: 12px 0 0; }
+  details.faq-item + details.faq-item { margin-top: 12px; }
+  details.faq-item summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  details.faq-item summary::-webkit-details-marker { display: none; }
+  details.faq-item summary::after { content: "+"; color: var(--copper); font-size: 22px; line-height: 1; }
+  details.faq-item[open] summary::after { content: "\2212"; }
+  details.faq-item p { color: var(--muted); margin: 12px 0 0; }
   .faq { max-width: 820px; margin: 48px auto 0; }
 
-  footer { margin-top: 120px; padding: 40px 0 56px; border-top: 1px solid var(--border); color: var(--faint); font-size: 14.5px; }
+  footer { margin-top: 110px; padding: 40px 0 56px; border-top: 1px solid var(--border); color: var(--faint); font-size: 14.5px; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between; }
-  footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
+  footer nav { display: flex; gap: 20px; flex-wrap: wrap; }
   footer a { color: var(--muted); }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap">
@@ -258,22 +329,34 @@
     </a>
     <nav class="nav-links" aria-label="Sections">
       <a href="#features">Features</a>
+      <a href="#shortcuts">Shortcuts</a>
       <a href="install.html">Install</a>
       <a href="#updates">Updates</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/tamiz-uddin/layoffos">GitHub</a>
     </nav>
+    <details class="mobile-nav">
+      <summary>Menu</summary>
+      <div class="mobile-panel">
+        <a href="#features">Features</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="install.html">Install Guide</a>
+        <a href="#updates">Updates</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/tamiz-uddin/layoffos">GitHub</a>
+      </div>
+    </details>
     <a class="btn btn-primary btn-sm" href="#download">Download</a>
   </div>
 </header>
 
-<main id="top">
+<main id="main">
   <!-- Hero -->
-  <div class="hero">
+  <div class="hero" id="top">
     <div class="wrap">
       <span class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-build-label>Golden Gate Edition</span></span>
       <h1>Arch Linux, in<br><span class="grad">Golden Gate glass.</span></h1>
-      <p class="lede">Layoff OS is an Arch Linux distribution with a KDE Plasma 6 desktop styled as Golden Gate Liquid Glass. It installs in a few clicks and stays current with signed pacman updates.</p>
+      <p class="lede">Layoff OS is an Arch Linux distribution with a KDE Plasma 6 desktop styled as Golden Gate Liquid Glass. Smooth by default, funny when you want it, and updated through signed pacman packages.</p>
       <div class="cta">
         <a class="btn btn-primary" href="#download">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
@@ -305,7 +388,7 @@
       <div class="center">
         <div class="kicker">Features</div>
         <h2>A finished desktop from the first boot.</h2>
-        <p class="sub">Theme, layout, apps and fonts are set up together, so nothing needs tuning before you start work.</p>
+        <p class="sub">Theme, layout, apps, performance profiles and fonts are wired together, so everything feels cohesive right away.</p>
       </div>
       <div class="grid grid-4">
         <article class="card">
@@ -321,7 +404,7 @@
         <article class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M7 19h10"/><rect x="5" y="15" width="14" height="6" rx="3" opacity=".6"/></svg></div>
           <h3>Familiar layout</h3>
-          <p>A global menu bar, Control Center, the LivePill capsule (media, Focus Modes, Ghost Mode and updates), and a centred Dock that stays in view.</p>
+          <p>Global menu bar, Control Center, the LivePill capsule (media, Focus Modes, Ghost, Lite and updates), and a centred Dock.</p>
         </article>
         <article class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 4v6c0 4-3 7-7 8-4-1-7-4-7-8V7l7-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
@@ -331,22 +414,22 @@
         <article class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div>
           <h3>Its own apps</h3>
-          <p>About, Ask (command palette &amp; app launcher), Modes, Ghost Mode, Software Update, Developer Setup and DropShelf.</p>
+          <p>Layoff Lounge (Hub), Ask, Modes, Ghost Mode, Performance, Software Update, Developer Setup, About and DropShelf.</p>
         </article>
         <article class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></div>
           <h3>Self-healing panels</h3>
-          <p>If the top bar or the Dock goes missing or drifts out of place, Layoff OS puts it back.</p>
+          <p>If the top bar or the Dock goes missing or drifts out of place, Layoff OS puts it back cleanly.</p>
         </article>
         <article class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
-          <h3>Easy install</h3>
-          <p>Boot into a live desktop, try it, then install with Calamares. The result is a normal Arch system.</p>
+          <h3>Smooth everywhere</h3>
+          <p>Automatic Lite mode for older GPUs or low battery, fullscreen effect pause, zram swap and systemd-oomd protection.</p>
         </article>
         <article class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/></svg></div>
           <h3>Clean type</h3>
-          <p>Inter for the interface and JetBrains Mono for code, mapped so the theme's font requests look right.</p>
+          <p>Static Inter for the interface and JetBrains Mono for code, mapped cleanly for upstream theme font requests.</p>
         </article>
       </div>
     </div>
@@ -358,14 +441,26 @@
       <div>
         <div class="kicker">Living Glass</div>
         <h2>Zero meetings. Maximum polish.</h2>
-        <p class="sub">Every layer from the Syslinux boot menu to the animated Calamares installer and Plasma desktop shares the same dark copper Liquid Glass theme — with a sense of humour.</p>
+        <p class="sub">Every layer from the Syslinux boot menu to the animated Calamares installer and Plasma desktop shares the same dark copper Liquid Glass theme — with a configurable sense of humour.</p>
         <ul class="ticks">
-          <li>Animated Living Glass desktop wallpaper with breathing copper glow, stars and a periodic paper aeroplane.</li>
-          <li>Playful mascot and animated slide deck while Calamares installs your system.</li>
+          <li>Opt-in animated desktop wallpaper with breathing copper aura and stars, plus a periodic paper aeroplane.</li>
+          <li>Layoff Lounge (<code>Meta+Shift+L</code>) with a Days Without a Meeting counter, freedom ranks, excuse generator and humour switcher (<code>full</code>, <code>light</code> or <code>off</code>).</li>
           <li>One dark theme across Plasma, Kvantum, GTK 3/4, Aurorae, SDDM and Plymouth.</li>
         </ul>
       </div>
       <img src="images/banner.jpg" width="1376" height="768" alt="Layoff OS Golden Gate Liquid Glass banner with the sunglasses-wearing apple mascot relaxing with coffee" loading="lazy">
+    </div>
+
+    <div class="wrap">
+      <div class="personality-box" aria-live="polite">
+        <span class="pill-badge" data-pill-kind>Taste the Personality · Out of Office</span>
+        <p class="pill-quote" data-pill-quote>Your terminal has zero unread messages. It always will.</p>
+        <div class="pill-actions">
+          <button class="btn btn-primary btn-sm" type="button" data-pill-btn="quote">New One-Liner</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-pill-btn="excuse">Meeting Excuse</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-pill-btn="ooo">OOO Reply</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -379,9 +474,28 @@
         <p class="sub">The boot screen is a small animated scene, drawn in code.</p>
         <ul class="ticks">
           <li>The sun rises behind the bridge as the system boots, and sets on shutdown.</li>
-          <li>Stars fade, the logo drops in, and a paper aeroplane loops across the sky.</li>
+          <li>Stars fade, the logo drops in, and a pink-slip paper aeroplane loops across the sky (when humour is set to <code>full</code>).</li>
           <li>Disk encryption passwords, questions and file system checks appear in the same scene.</li>
         </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Keyboard Shortcuts -->
+  <section id="shortcuts">
+    <div class="wrap">
+      <div class="center">
+        <div class="kicker">Flow</div>
+        <h2>Keyboard shortcuts that stay out of your way.</h2>
+        <p class="sub">Open the Lounge, launch apps, drop files on the shelf or capture a screenshot without leaving the home row.</p>
+      </div>
+      <div class="kbd-grid">
+        <div class="kbd-item"><div class="kbd-row"><kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd></div><span>Ask Layoff OS command palette &amp; launcher</span></div>
+        <div class="kbd-item"><div class="kbd-row"><kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></div><span>Layoff Lounge — hub, excuses &amp; controls</span></div>
+        <div class="kbd-item"><div class="kbd-row"><kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>Y</kbd></div><span>DropShelf floating staging shelf</span></div>
+        <div class="kbd-item"><div class="kbd-row"><kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd></div><span>Toggle Ghost Mode (zero-trace privacy)</span></div>
+        <div class="kbd-item"><div class="kbd-row"><kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></div><span>Rectangular screenshot (also <kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd>)</span></div>
+        <div class="kbd-item"><div class="kbd-row"><kbd>Meta</kbd>+<kbd>V</kbd></div><span>Clipboard history at mouse pointer</span></div>
       </div>
     </div>
   </section>
@@ -399,10 +513,10 @@
           <div class="step-num">1</div>
           <h3>Write the ISO to USB</h3>
           <p>Replace <code>/dev/sdX</code> with your USB drive. Everything on it is erased.</p>
-          <pre>sudo dd bs=4M \
+          <div class="pre-wrap"><pre>sudo dd bs=4M \
   if=layoffos-*.iso \
   of=/dev/sdX \
-  status=progress oflag=sync</pre>
+  status=progress oflag=sync</pre></div>
         </article>
         <article class="card">
           <div class="step-num">2</div>
@@ -412,7 +526,7 @@
         <article class="card">
           <div class="step-num">3</div>
           <h3>Run the installer</h3>
-          <p>Open <strong>Install Layoff OS</strong> from the Dock. Calamares copies the system, creates your user, installs GRUB and removes everything only the live session needed.</p>
+          <p>Open <strong>Install Layoff OS</strong> from the Dock. Calamares copies the system, offers Minimal/Standard/Developer profiles, creates your user, installs GRUB and removes live-session leftovers.</p>
         </article>
       </div>
       <div class="cta" style="margin-top: 28px">
@@ -455,7 +569,7 @@
         <div class="meta">
           <span>Version <b data-version>latest build</b></span>
           <span>Released <b data-date>recently</b></span>
-          <span>Size <b data-size>about 2.8 GB</b></span>
+          <span>Size <b data-size>about 2.5 GB</b></span>
           <span>Architecture <b>x86_64</b></span>
         </div>
         <div class="cta" style="margin-top: 0">
@@ -477,13 +591,14 @@
           <article class="card">
             <h3 style="margin-top:0">Check the download</h3>
             <p>Save the checksum (<a data-hf-sha href="https://huggingface.co/datasets/tamizrabbi/layoffos">Hugging Face</a> · <a data-archive-sha href="https://archive.org/search?query=layoffos">Internet Archive</a> · <a data-sf-sha href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>) next to the ISO, then run:</p>
-            <pre>sha256sum -c layoffos-*.iso.sha256</pre>
+            <div class="pre-wrap"><pre>sha256sum -c layoffos-*.iso.sha256</pre></div>
             <p style="margin-top:10px">It should print <code>OK</code>.</p>
           </article>
           <article class="card">
             <h3 style="margin-top:0">Other &amp; faster downloads</h3>
             <p>Browse <a data-hf-repo href="https://huggingface.co/datasets/tamizrabbi/layoffos">Hugging Face</a>, <a data-archive-details href="https://archive.org/search?query=layoffos">Internet Archive</a> (<code>.torrent</code>), or <a href="https://sourceforge.net/projects/layoffos/files/">SourceForge</a>, or use 16-thread <code>aria2c</code> in the <a href="install.html#download-verify">Install Guide</a>. <a data-release href="https://github.com/tamiz-uddin/layoffos/releases">GitHub Releases</a> has the same ISO in two parts:</p>
-            <pre>cat layoffos-*.iso.part* &gt; layoffos.iso</pre>
+            <div class="pre-wrap"><pre>iso=$(basename layoffos-*.iso.sha256 .sha256)
+cat "$iso".part* &gt; "$iso"</pre></div>
           </article>
         </div>
       </div>
@@ -498,27 +613,31 @@
         <h2>Questions.</h2>
       </div>
       <div class="faq">
-        <details>
+        <details class="faq-item">
           <summary>Is it really Arch Linux?</summary>
           <p>Yes. Layoff OS installs a normal Arch Linux system with the official Arch repositories, plus a signed <code>[layoffos]</code> repository for its own packages. Arch documentation and tools apply as usual.</p>
         </details>
-        <details>
+        <details class="faq-item">
           <summary>Is there a light mode?</summary>
-          <p>No. Layoff OS ships only Golden Gate Dark; light and extra themes are removed. You can still adjust Liquid Glass transparency and window corners.</p>
+          <p>No. Layoff OS ships only Golden Gate Dark; light and extra themes are removed. You can still adjust Liquid Glass transparency, window corners and Lite performance mode.</p>
         </details>
-        <details>
+        <details class="faq-item">
+          <summary>Can I tone down or turn off the jokes?</summary>
+          <p>Yes. Set <code>Humour = full</code>, <code>light</code> or <code>off</code> in <code>/etc/layoffos/layoffos.conf</code>, or switch it straight from the Personality tab inside <strong>Layoff Lounge</strong> (<code>Meta+Shift+L</code>).</p>
+        </details>
+        <details class="faq-item">
           <summary>How do I update?</summary>
           <p>Open Software Update when the notification appears, or run <code>sudo pacman -Syu</code>. Layoff OS updates and Arch updates arrive together.</p>
         </details>
-        <details>
+        <details class="faq-item">
           <summary>I installed from an older ISO. Do I get updates?</summary>
           <p>Run the one-time <code>enable-updates.sh</code> script described in the <a href="https://github.com/tamiz-uddin/layoffos#machines-installed-from-an-older-iso">README</a>. It connects the machine to the signed repository and cleans up live-session leftovers.</p>
         </details>
-        <details>
+        <details class="faq-item">
           <summary>The download is slow. What can I do?</summary>
-          <p>SourceForge picks a mirror for you. On the download page you can choose another mirror closer to you, or try the GitHub Releases parts instead.</p>
+          <p>Try Hugging Face first (global CDN), or grab the Internet Archive <code>.torrent</code>, choose a closer SourceForge mirror, or use the multi-source <code>aria2c</code> command in the <a href="install.html#download-verify">Install Guide</a>.</p>
         </details>
-        <details>
+        <details class="faq-item">
           <summary>Can I build it myself?</summary>
           <p>Yes. The whole system is built from the <a href="https://github.com/tamiz-uddin/layoffos">GitHub repository</a> with Docker and archiso; the README has the step-by-step guide.</p>
         </details>
@@ -534,18 +653,87 @@
       Built on Arch Linux and KDE Plasma; not affiliated with either.
     </div>
     <nav aria-label="Footer">
-      <a href="#download">Download</a>
-      <a href="https://github.com/tamiz-uddin/layoffos">GitHub</a>
+      <a href="install.html">Install Guide</a>
+      <a href="https://huggingface.co/datasets/tamizrabbi/layoffos">Hugging Face</a>
+      <a href="https://archive.org/search?query=layoffos">Internet Archive</a>
       <a href="https://sourceforge.net/projects/layoffos/">SourceForge</a>
+      <a href="https://github.com/tamiz-uddin/layoffos">GitHub</a>
       <a href="https://github.com/tamiz-uddin/layoffos#build-from-source">Build from source</a>
     </nav>
   </div>
 </footer>
 
 <script>
-// Fill in the newest ISO build from the GitHub Releases API. The static links
-// above already work without this: SourceForge's "latest" link serves the newest
-// file from the nearest mirror.
+// Copy buttons for every <pre> block.
+document.querySelectorAll(".pre-wrap pre").forEach(function (pre) {
+  var btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "copy-btn";
+  btn.setAttribute("aria-label", "Copy command");
+  btn.textContent = "Copy";
+  btn.addEventListener("click", function () {
+    var text = pre.textContent.trim();
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = "Copied";
+      btn.classList.add("copied");
+      setTimeout(function () {
+        btn.textContent = "Copy";
+        btn.classList.remove("copied");
+      }, 1500);
+    }).catch(function () {});
+  });
+  pre.parentElement.appendChild(btn);
+});
+
+// Interactive personality preview widget.
+(function () {
+  var lines = {
+    quote: [
+      "Your terminal has zero unread messages. It always will.",
+      "pacman -Syu: the only update you have to give.",
+      "rm -rf ~/meetings  # done, and nothing broke",
+      "The kernel says hi. It has no follow-up questions.",
+      "systemd[1]: Started Nap.service successfully.",
+      "git push --force-with-lease-on-life",
+      "killall -9 Monday  # permission granted",
+      "Remember to drink water. Hydration is your only OKR."
+    ],
+    excuse: [
+      "Sorry, I have a hard conflict with my coffee mug.",
+      "Unable to attend: my kernel is currently compiling work-life balance.",
+      "Declining to preserve peak bandwidth for naps and pacman -Syu.",
+      "This meeting could have been a stdout line. Actually, /dev/null.",
+      "My availability has been deprecated in this release.",
+      "Stuck in a productive deadlock with my couch."
+    ],
+    ooo: [
+      "I am currently out of office indefinitely. Your email has been piped to /dev/null with exit code 0.",
+      "Automatic reply: I have reached target Couch.target and will not be circling back.",
+      "I am offline touching grass. Please resubmit your request as a polite README.",
+      "Out of office: negotiating severance terms with systemd. Response SLA: eventually."
+    ]
+  };
+  var labels = {
+    quote: "Taste the Personality · Out of Office",
+    excuse: "Layoff Lounge · Meeting Excuse",
+    ooo: "Layoff Lounge · OOO Auto-Reply"
+  };
+  var idx = { quote: 0, excuse: 0, ooo: 0 };
+  var badge = document.querySelector("[data-pill-kind]");
+  var out = document.querySelector("[data-pill-quote]");
+  document.querySelectorAll("[data-pill-btn]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var kind = btn.getAttribute("data-pill-btn");
+      var list = lines[kind] || lines.quote;
+      idx[kind] = (idx[kind] + 1) % list.length;
+      badge.textContent = labels[kind] || labels.quote;
+      out.textContent = list[idx[kind]];
+    });
+  });
+})();
+
+// Fill in the newest ISO build from the GitHub Releases API.
 (function () {
   var REPO = "tamiz-uddin/layoffos";
   function fmtSize(bytes) { return (bytes / 1e9).toFixed(1) + " GB"; }
@@ -573,11 +761,12 @@
         .filter(function (a) { return a.name === iso || a.name.indexOf(iso + ".part") === 0; })
         .reduce(function (n, a) { return n + a.size; }, 0);
       var num = rel.tag_name.replace("build-", "");
+      var body = rel.body || "";
+      var hasSf = /sourceforge\.net\/projects\/layoffos\/files\/build-/.test(body);
       var sf = "https://sourceforge.net/projects/layoffos/files/" + rel.tag_name + "/";
       var sfIso = sf + iso + "/download";
       var sfSha = sf + sha.name + "/download";
-      var body = rel.body || "";
-      var hfMatch = body.match(/https:\/\/huggingface\.co\/datasets\/[^\s)]+\/resolve\/[^\s)]+/);
+      var hfMatch = body.match(/https:\/\/huggingface\.co\/datasets\/[^\s)]+\/resolve\/[^\s)]+\.iso(?:\?[^\s)]*)?/);
       var hfUrl = hfMatch ? hfMatch[0] : "";
       var hfSha = hfUrl ? hfUrl.replace(/\.iso(\?.*)?$/, ".iso.sha256$1") : "";
       var hfRepoMatch = body.match(/https:\/\/huggingface\.co\/datasets\/[^/\s)]+\/[^/\s)]+/);
@@ -592,8 +781,10 @@
         setAll("[data-hf-sha]", function (a) { a.href = hfSha; });
       }
       setAll("[data-hf-repo]", function (a) { a.href = hfRepo; });
-      setAll("[data-sf-download]", function (a) { a.href = sfIso; });
-      setAll("[data-sf-sha]", function (a) { a.href = sfSha; });
+      if (hasSf) {
+        setAll("[data-sf-download]", function (a) { a.href = sfIso; });
+        setAll("[data-sf-sha]", function (a) { a.href = sfSha; });
+      }
       if (archiveUrl) {
         setAll("[data-archive-download]", function (a) { a.href = archiveUrl; });
         setAll("[data-archive-sha]", function (a) { a.href = archiveSha; });

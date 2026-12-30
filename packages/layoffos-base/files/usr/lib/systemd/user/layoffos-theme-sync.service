@@ -1,6 +1,9 @@
 [Unit]
 Description=Sync Layoff OS Fluid Glass themes across Kvantum, GTK, Plasma, Wallpaper and KWin
+PartOf=graphical-session.target
 After=graphical-session.target
+ConditionEnvironment=|WAYLAND_DISPLAY
+ConditionEnvironment=|DISPLAY
 
 [Service]
 Type=oneshot

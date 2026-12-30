@@ -2,10 +2,8 @@
 """Layoff OS DropShelf — Golden Gate Floating Pure Glass Staging Shelf."""
 from __future__ import annotations
 
-import configparser
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -24,7 +22,8 @@ from PyQt6.QtWidgets import (
 )
 
 sys.path.insert(0, "/usr/lib/layoffos")
-from glass_ui import GlassWindow, make_header
+from glass_ui import GlassWindow, make_header, set_desktop_name
+from kconfig_io import atomic_write_ini, kwin_reconfigure, read_ini
 
 
 def _shelf_file() -> Path:
@@ -64,13 +63,7 @@ def ensure_kwin_rule(cfg_dir: Path | None = None, *, reconfigure: bool = True) -
     """Ensure KWin has the floating right-edge rule for DropShelf (migrates existing users)."""
     cfg = cfg_dir or Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
     rules_path = cfg / "kwinrulesrc"
-    cp = configparser.ConfigParser(interpolation=None)
-    cp.optionxform = str
-    if rules_path.is_file():
-        try:
-            cp.read(rules_path, encoding="utf-8")
-        except (OSError, configparser.Error):
-            return False
+    cp = read_ini(rules_path)
 
     rule_id = "layoffos-dropshelf"
     raw_rules = cp.get("General", "rules", fallback="")
@@ -104,20 +97,10 @@ def ensure_kwin_rule(cfg_dir: Path | None = None, *, reconfigure: bool = True) -
     ):
         cp.set(rule_id, k, v)
 
-    from kconfig_io import atomic_write_ini
     atomic_write_ini(rules_path, cp)
 
     if reconfigure:
-        try:
-            subprocess.run(
-                ["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-                timeout=3,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        kwin_reconfigure()
     return True
 
 
@@ -303,8 +286,11 @@ class DropShelfWindow(GlassWindow):
 if __name__ == "__main__":
     ensure_kwin_rule()
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-dropshelf")
     win = DropShelfWindow()
-    screen = app.primaryScreen().availableGeometry()
-    win.move(screen.right() - win.width() - 18, screen.center().y() - win.height() // 2)
+    screen = app.primaryScreen()
+    if screen is not None:
+        geo = screen.availableGeometry()
+        win.move(geo.right() - win.width() - 18, geo.center().y() - win.height() // 2)
     win.show()
     raise SystemExit(app.exec())

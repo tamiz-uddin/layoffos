@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Layoff Lounge — Golden Gate Liquid Glass Hub (Meta+Shift+L).
+
+One fun, smooth home for your days-without-a-meeting counter, witty excuse &
+out-of-office generator, quick glass/performance/focus controls, humour level
+switcher, and keyboard shortcut guide.
+"""
+from __future__ import annotations
+
+import os
+import random
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QProcess, Qt
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QApplication,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+sys.path.insert(0, "/usr/lib/layoffos")
+from glass_ui import GlassWindow, make_glass_card, make_header, set_desktop_name  # noqa: E402
+import performance_profile as pp  # noqa: E402
+import system_config as sc  # noqa: E402
+
+INSTALLED_MARKER = Path("/var/lib/layoffos/installed")
+
+EXCUSES: tuple[str, ...] = (
+    "Sorry, I have a hard conflict with my coffee mug.",
+    "Unable to attend: my kernel is currently compiling work-life balance.",
+    "Declining to preserve peak bandwidth for naps and pacman -Syu.",
+    "This meeting could have been a stdout line. Actually, /dev/null.",
+    "I'm booked solid circling back to absolutely nothing.",
+    "Can't make it — running an urgent rm -rf on my calendar.",
+    "Let's take this offline permanently.",
+    "My availability has been deprecated in this release.",
+    "Stuck in a productive deadlock with my couch.",
+    "Passing on this sync so we can both protect our sanity.",
+    "I'll wait for the recording I won't watch.",
+    "Out of office. In spirit, in terminal, and in reality.",
+)
+
+OOO_REPLIES: tuple[str, ...] = (
+    "I am currently out of office indefinitely. Your email has been piped to /dev/null with exit code 0.",
+    "Thanks for reaching out! I am away enjoying zero stand-ups and fresh Arch updates. For emergencies, reboot.",
+    "Automatic reply: I have reached target Couch.target and will not be circling back.",
+    "I am offline touching grass. Please resubmit your request as a polite README.",
+    "Hello! My calendar is on permanent PTO. Try again never, or send coffee.",
+    "Out of office: negotiating severance terms with systemd. Response SLA: eventually.",
+)
+
+SHORTCUTS: tuple[tuple[str, str], ...] = (
+    ("Meta+Shift+Space", "Ask Layoff OS — command palette, apps, math & excuses"),
+    ("Meta+Shift+L", "Layoff Lounge — hub, controls, excuses & personality"),
+    ("Meta+Shift+Y", "DropShelf — floating drag-and-drop staging shelf"),
+    ("Meta+Shift+G", "Ghost Mode — zero-trace privacy session toggle"),
+    ("Meta+Shift+S", "Rectangular screenshot (also Meta+Shift+4)"),
+    ("Meta+Shift+3", "Full-screen screenshot (also Print)"),
+    ("Meta+V", "Clipboard history at mouse pointer"),
+    ("Meta+Q", "Close active window"),
+    ("Meta+Up / F3", "Overview (all windows & desktops)"),
+    ("Meta+Ctrl+Arrows", "Quick-tile window left / right / top / bottom"),
+    ("Meta+Shift+D", "Toggle Do Not Disturb"),
+    ("Meta+Space", "KRunner quick search"),
+)
+
+
+def days_since_install(marker: Path = INSTALLED_MARKER, now: float | None = None) -> int:
+    """Return whole days since install marker mtime, or -1 if unavailable."""
+    try:
+        current = time.time() if now is None else now
+        return max(0, int((current - marker.stat().st_mtime) // 86400))
+    except OSError:
+        return -1
+
+
+def freedom_rank(days: int) -> str:
+    """Return a playful Layoff OS milestone rank based on meeting-free days."""
+    if days < 1:
+        return "Freshly Escaped"
+    if days < 7:
+        return "Junior Unbothered"
+    if days < 30:
+        return "Senior Lounge Architect"
+    if days < 90:
+        return "Staff Nap Engineer"
+    if days < 365:
+        return "VP of Zero Meetings"
+    return "Emeritus Couch Legend"
+
+
+def generate_excuse(seed: int | None = None) -> str:
+    if seed is not None:
+        return EXCUSES[abs(seed) % len(EXCUSES)]
+    return random.choice(EXCUSES)
+
+
+def generate_ooo(seed: int | None = None) -> str:
+    if seed is not None:
+        return OOO_REPLIES[abs(seed) % len(OOO_REPLIES)]
+    return random.choice(OOO_REPLIES)
+
+
+def _state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")) / "layoffos"
+
+
+def _read_mode() -> str:
+    try:
+        val = (_state_dir() / "mode").read_text(encoding="utf-8").strip().lower()
+        return {"deepwork": "Deep Work", "presentation": "Presentation", "chill": "Chill"}.get(val, "Normal")
+    except OSError:
+        return "Normal"
+
+
+def _read_updates() -> int:
+    import json
+    try:
+        data = json.loads((_state_dir() / "pending-updates.json").read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("count"), int):
+            return max(0, data["count"])
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def _read_uptime() -> str:
+    try:
+        secs = int(float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0]))
+        hours, rem = divmod(secs, 3600)
+        mins = rem // 60
+        if hours >= 24:
+            days, rem_h = divmod(hours, 24)
+            return f"{days}d {rem_h}h"
+        return f"{hours}h {mins}m"
+    except (OSError, ValueError, IndexError):
+        return "Just booted"
+
+
+def _spawn(cmd: list[str]) -> bool:
+    try:
+        subprocess.Popen(cmd, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+class HubWindow(GlassWindow):
+    def __init__(self) -> None:
+        super().__init__("Layoff Lounge — Layoff OS", 650, 540)
+        self._proc: QProcess | None = None
+        self._current_gen_text = ""
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 18, 20, 18)
+        root.setSpacing(12)
+
+        root.addWidget(make_header("Layoff Lounge", "Zero stand-ups · Smooth Golden Gate control hub"))
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_lounge_tab(), "Lounge")
+        self.tabs.addTab(self._build_controls_tab(), "Quick Controls")
+        self.tabs.addTab(self._build_personality_tab(), "Personality")
+        self.tabs.addTab(self._build_shortcuts_tab(), "Shortcuts")
+        root.addWidget(self.tabs, 1)
+
+        footer = QHBoxLayout()
+        self.footer_status = QLabel("Tip: Press Meta+Shift+Space anytime for Ask Layoff OS")
+        self.footer_status.setObjectName("SubtitleLabel")
+        footer.addWidget(self.footer_status, 1)
+        btn_refresh = QPushButton("Refresh")
+        btn_refresh.clicked.connect(self.refresh_status)
+        footer.addWidget(btn_refresh)
+        root.addLayout(footer)
+
+        self.refresh_status()
+
+    def _build_lounge_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(12)
+
+        hero_card, hl = make_glass_card()
+        days = days_since_install()
+        shown_days = max(0, days)
+        self.hero_num = QLabel(f"Day {shown_days}" if days >= 0 else "Out of Office")
+        self.hero_num.setFont(QFont("Inter Display", 28, QFont.Weight.Bold))
+        self.hero_num.setStyleSheet("color: #f2c48d;")
+        hl.addWidget(self.hero_num)
+
+        self.hero_sub = QLabel(
+            f"Days without a meeting: {shown_days} · Rank: {freedom_rank(shown_days)}"
+            if days >= 0
+            else "Arch Linux · Golden Gate Liquid Glass · Zero meetings scheduled"
+        )
+        self.hero_sub.setObjectName("SubtitleLabel")
+        hl.addWidget(self.hero_sub)
+
+        pill_row = QHBoxLayout()
+        pill_row.setSpacing(8)
+        self.pill_mode = QLabel("Mode: Normal")
+        self.pill_perf = QLabel("Profile: Full")
+        self.pill_ghost = QLabel("Ghost: Off")
+        self.pill_upd = QLabel("Updates: 0")
+        self.pill_up = QLabel("Uptime: --")
+        for pill in (self.pill_mode, self.pill_perf, self.pill_ghost, self.pill_upd, self.pill_up):
+            pill.setObjectName("CopperPill")
+            pill_row.addWidget(pill)
+        pill_row.addStretch(1)
+        hl.addLayout(pill_row)
+        layout.addWidget(hero_card)
+
+        self.gen_card, gl = make_glass_card()
+        gl.addWidget(QLabel("<b>Meeting Excuse & Out-of-Office Generator</b>"))
+        self.gen_output = QLabel(generate_excuse())
+        self._current_gen_text = self.gen_output.text()
+        self.gen_output.setWordWrap(True)
+        self.gen_output.setStyleSheet("font-size: 14px; font-style: italic; color: #f5f5f7; padding: 6px 0;")
+        gl.addWidget(self.gen_output)
+
+        btn_row = QHBoxLayout()
+        btn_exc = QPushButton("New Excuse")
+        btn_exc.setObjectName("CopperButton")
+        btn_exc.clicked.connect(lambda: self._set_gen(generate_excuse()))
+        btn_ooo = QPushButton("New OOO Reply")
+        btn_ooo.clicked.connect(lambda: self._set_gen(generate_ooo()))
+        btn_copy = QPushButton("Copy")
+        btn_copy.clicked.connect(self._copy_gen)
+        btn_row.addWidget(btn_exc)
+        btn_row.addWidget(btn_ooo)
+        btn_row.addStretch(1)
+        btn_row.addWidget(btn_copy)
+        gl.addLayout(btn_row)
+        layout.addWidget(self.gen_card)
+
+        self.quiet_card, ql = make_glass_card()
+        ql.addWidget(QLabel("<b>Quiet Mode Enabled</b>"))
+        quiet_lbl = QLabel("Humour is set to Off in /etc/layoffos/layoffos.conf. Switch it back in the Personality tab anytime.")
+        quiet_lbl.setObjectName("SubtitleLabel")
+        quiet_lbl.setWordWrap(True)
+        ql.addWidget(quiet_lbl)
+        layout.addWidget(self.quiet_card)
+        layout.addStretch(1)
+        return page
+
+    def _build_controls_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(12)
+
+        glass_card, gl = make_glass_card()
+        gl.addWidget(QLabel("<b>Liquid Glass Presets</b>"))
+        grow = QHBoxLayout()
+        for label, preset in (("Clear (25%)", "clear"), ("Frosted (65%)", "frosted"), ("Tinted (90%)", "tinted")):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _c=False, p=preset: self._run_and_note(["/usr/bin/layoffos-glass", "--preset", p], f"Glass set to {p}"))
+            grow.addWidget(b)
+        btn_g = QPushButton("Customize…")
+        btn_g.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-glass"]))
+        grow.addWidget(btn_g)
+        gl.addLayout(grow)
+        layout.addWidget(glass_card)
+
+        mode_card, ml = make_glass_card()
+        ml.addWidget(QLabel("<b>Focus & Performance</b>"))
+        mrow = QHBoxLayout()
+        for label, mode in (("Normal", "normal"), ("Deep Work", "deepwork"), ("Presentation", "presentation"), ("Chill", "chill")):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _c=False, m=mode: self._run_and_note(["/usr/bin/layoffos-mode", m], f"Switched to {label}"))
+            mrow.addWidget(b)
+        ml.addLayout(mrow)
+        prow = QHBoxLayout()
+        b_lite = QPushButton("Lite Mode")
+        b_lite.clicked.connect(lambda: self._run_and_note(["/usr/bin/layoffos-performance", "lite"], "Lite mode enabled"))
+        b_full = QPushButton("Full Mode")
+        b_full.clicked.connect(lambda: self._run_and_note(["/usr/bin/layoffos-performance", "full"], "Full mode enabled"))
+        b_perf = QPushButton("Performance…")
+        b_perf.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-performance"]))
+        prow.addWidget(b_lite)
+        prow.addWidget(b_full)
+        prow.addWidget(b_perf)
+        ml.addLayout(prow)
+        layout.addWidget(mode_card)
+
+        apps_card, al = make_glass_card()
+        al.addWidget(QLabel("<b>Layoff OS Tools</b>"))
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        tools = [
+            ("Ghost Mode", ["/usr/bin/layoffos-ghost"]),
+            ("DropShelf", ["/usr/bin/layoffos-dropshelf"]),
+            ("Ask Layoff", ["/usr/bin/layoffos-ask"]),
+            ("Developer Setup", ["/usr/bin/layoffos-dev-setup"]),
+            ("Software Update", ["/usr/bin/layoffos-updater"]),
+            ("Restore Panels", ["/usr/bin/layoffos-restore-panels", "--force"]),
+        ]
+        for idx, (label, cmd) in enumerate(tools):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _c=False, c=cmd, lbl=label: self._run_and_note(c, f"Launched {lbl}"))
+            grid.addWidget(b, idx // 3, idx % 3)
+        al.addLayout(grid)
+        layout.addWidget(apps_card)
+        layout.addStretch(1)
+        return page
+
+    def _build_personality_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(12)
+
+        card, cl = make_glass_card()
+        self.humour_lbl = QLabel("Current humour level: full")
+        self.humour_lbl.setFont(QFont("Inter Display", 14, QFont.Weight.Bold))
+        cl.addWidget(self.humour_lbl)
+
+        desc = QLabel(
+            "Controls jokes across the boot splash, lock screen, SDDM login, logout screen, "
+            "notifications, and terminal greeting (/etc/layoffos/layoffos.conf)."
+        )
+        desc.setObjectName("SubtitleLabel")
+        desc.setWordWrap(True)
+        cl.addWidget(desc)
+
+        self.humour_btns: dict[str, QPushButton] = {}
+        for level, text in (
+            ("full", "Full — All jokes, easter eggs, paper planes & confetti"),
+            ("light", "Light — Gentle one-liners, standard errors, no easter eggs"),
+            ("off", "Off — Standard wording everywhere (offices & classrooms)"),
+        ):
+            b = QPushButton(text)
+            b.setMinimumHeight(40)
+            b.clicked.connect(lambda _c=False, lv=level: self._apply_humour(lv))
+            cl.addWidget(b)
+            self.humour_btns[level] = b
+
+        self.humour_status = QLabel("")
+        self.humour_status.setObjectName("SubtitleLabel")
+        self.humour_status.setWordWrap(True)
+        cl.addWidget(self.humour_status)
+        layout.addWidget(card)
+        layout.addStretch(1)
+        return page
+
+    def _build_shortcuts_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
+
+        lw = QListWidget()
+        for key, desc in SHORTCUTS:
+            lw.addItem(QListWidgetItem(f"{key:<20}  {desc}"))
+        lw.setFont(QFont("JetBrains Mono", 10))
+        layout.addWidget(lw, 1)
+        return page
+
+    def _set_gen(self, text: str) -> None:
+        self._current_gen_text = text
+        self.gen_output.setText(text)
+        self.footer_status.setText("Generated fresh line — click Copy to grab it.")
+
+    def _copy_gen(self) -> None:
+        cb = QApplication.clipboard()
+        if cb is not None:
+            cb.setText(self._current_gen_text)
+        self.footer_status.setText("Copied to clipboard.")
+
+    def _run_and_note(self, cmd: list[str], note: str) -> None:
+        if _spawn(cmd):
+            self.footer_status.setText(note)
+        else:
+            self.footer_status.setText(f"Could not run: {cmd[0]}")
+        self.refresh_status()
+
+    def _apply_humour(self, level: str) -> None:
+        if self._proc and self._proc.state() != QProcess.ProcessState.NotRunning:
+            return
+        for b in self.humour_btns.values():
+            b.setEnabled(False)
+        self.humour_status.setText(f"Setting humour to '{level}' (may rebuild boot splash)…")
+        self._proc = QProcess(self)
+        self._proc.finished.connect(self._on_humour_done)
+        self._proc.errorOccurred.connect(self._on_humour_err)
+        self._proc.start("pkexec", ["/usr/bin/layoffos-config", "set-humour", level])
+
+    def _on_humour_err(self, _err) -> None:
+        for b in self.humour_btns.values():
+            b.setEnabled(True)
+        self.humour_status.setText("Could not run pkexec. Use: sudo layoffos-config set-humour <level>")
+
+    def _on_humour_done(self, code: int) -> None:
+        for b in self.humour_btns.values():
+            b.setEnabled(True)
+        if code == 0:
+            self.humour_status.setText("Personality updated across Layoff OS.")
+        else:
+            self.humour_status.setText(f"Cancelled or failed (exit {code}).")
+        self.refresh_status()
+
+    def refresh_status(self) -> None:
+        humour = sc.humour()
+        is_off = humour == "off"
+        self.gen_card.setVisible(not is_off)
+        self.quiet_card.setVisible(is_off)
+        self.pill_mode.setText(f"Mode: {_read_mode()}")
+        self.pill_perf.setText(f"Profile: {'Lite' if pp.is_lite() else 'Full'}")
+        ghost_on = (_state_dir() / "ghost-active").is_file()
+        self.pill_ghost.setText(f"Ghost: {'ON' if ghost_on else 'Off'}")
+        upd = _read_updates()
+        self.pill_upd.setText(f"Updates: {upd}")
+        self.pill_up.setText(f"Uptime: {_read_uptime()}")
+        self.humour_lbl.setText(f"Current humour level: {humour.title()}")
+        for lv, btn in self.humour_btns.items():
+            btn.setObjectName("PrimaryButton" if lv == humour else "")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-hub")
+    win = HubWindow()
+    win.show()
+    raise SystemExit(app.exec())

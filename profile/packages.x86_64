@@ -128,8 +128,10 @@ wireplumber
 alsa-utils
 sof-firmware
 
-# --- Bluetooth ---
+# --- Bluetooth & CLI helpers ---
 bluez
+bluez-utils
+psmisc
 
 # --- Filesystems (needed by Calamares partitioning) ---
 e2fsprogs

@@ -1,5 +1,7 @@
-[General]
+[MainWindow]
 MenuBar=Disabled
+
+[General]
 PercentageOfMemoryUsageWarning=0.5
 
 [ImageView]

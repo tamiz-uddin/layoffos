@@ -4,7 +4,10 @@ Documentation=file:///etc/layoffos/performance.conf
 PartOf=graphical-session.target
 After=graphical-session.target
 # Desktops have no battery: nothing to watch.
-ConditionPathExistsGlob=/sys/class/power_supply/BAT*
+ConditionPathExistsGlob=|/sys/class/power_supply/BAT*
+ConditionPathExistsGlob=|/sys/class/power_supply/CMB*
+ConditionPathExistsGlob=|/sys/class/power_supply/*battery*
+ConditionPathExistsGlob=|/sys/class/power_supply/sbs-*
 
 [Service]
 ExecStart=/usr/bin/layoffos-performance --watch-power

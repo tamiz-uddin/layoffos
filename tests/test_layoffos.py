@@ -365,8 +365,6 @@ class TestThemeSyncAndBranding(unittest.TestCase):
         sync_mod = _load_script("sync_user_configs_mod2", LIB_DIR / "sync-user-configs")
         skel = ROOT / "packages" / "layoffos-base" / "files" / "etc" / "skel" / ".config"
         for rel_name, keys in sync_mod.MANAGED_INI.items():
-            if rel_name == "kscreenlockerrc":
-                continue  # not shipped in skel; written by theme-sync
             cp = configparser.ConfigParser(interpolation=None, strict=False)
             cp.optionxform = str
             cp.read(skel / rel_name, encoding="utf-8")
@@ -1272,6 +1270,218 @@ class TestPackaging(unittest.TestCase):
             quiet = script.replace("/var/lib/layoffos/", tmp + "/")
             out = subprocess.run(["bash", "-c", quiet, "layoffos-quote"], capture_output=True, text=True, check=True).stdout
             self.assertEqual(out, "")
+
+
+class TestAuditFixesAndNewFeatures(unittest.TestCase):
+    def test_duplicate_dropins_removed_and_tuning_fixed(self) -> None:
+        base = ROOT / "packages/layoffos-base/files/usr/lib"
+        self.assertFalse((base / "systemd/journald.conf.d/99-layoffos.conf").exists())
+        self.assertFalse((base / "udev/rules.d/60-ioschedulers.rules").exists())
+        io_rules = (base / "udev/rules.d/60-layoffos-ioschedulers.rules").read_text(encoding="utf-8")
+        self.assertIn('SUBSYSTEM=="block"', io_rules)
+        self.assertIn('ENV{DEVTYPE}=="disk"', io_rules)
+        perf = (base / "sysctl.d/99-layoffos-perf.conf").read_text(encoding="utf-8")
+        self.assertIn("-kernel.nmi_watchdog = 0", perf)
+        bbr = (base / "modules-load.d/layoffos-bbr.conf").read_text(encoding="utf-8")
+        self.assertIn("tcp_bbr", bbr)
+        self.assertIn("sch_fq", bbr)
+        theme_svc = (base / "systemd/user/layoffos-theme-sync.service").read_text(encoding="utf-8")
+        self.assertIn("ConditionEnvironment=|WAYLAND_DISPLAY", theme_svc)
+        self.assertIn("ConditionEnvironment=|DISPLAY", theme_svc)
+
+    def test_ask_eval_dos_guard_and_new_commands(self) -> None:
+        ask = _load_script("layoffos_ask_mod_ext", BIN_DIR / "layoffos-ask")
+        self.assertIsNone(ask._safe_eval("9**9**9"))
+        self.assertEqual(ask._safe_eval("2**10"), 1024)
+        self.assertIsNone(ask._safe_eval("True + 1"))
+        for query in ("wifi on", "wifi off", "bluetooth on", "bluetooth off", "lounge", "hub", "excuse", "lite mode"):
+            sug = ask.filter_suggestions(query, [], [])
+            self.assertTrue(sug, f"No suggestion returned for {query!r}")
+            self.assertEqual(sug[0]["kind"], "query")
+
+    def test_duplicate_ini_resilience_and_corner_clamping(self) -> None:
+        glass_ui = _load_script("glass_ui_dup_mod", LIB_DIR / "glass_ui.py")
+        glass = _load_script("layoffos_glass_dup_mod", BIN_DIR / "layoffos-glass")
+        ds = _load_script("layoffos_dropshelf_dup_mod", BIN_DIR / "layoffos-dropshelf")
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp)
+            (cfg / "kdeglobals").write_text(
+                "[MacTahoeLiquidKde]\nGlassOpacity=50\nGlassOpacity=70\n",
+                encoding="utf-8",
+            )
+            (cfg / "kwinrc").write_text(
+                "[Round-Corners]\nSize=12\nSize=99\n",
+                encoding="utf-8",
+            )
+            (cfg / "kwinrulesrc").write_text(
+                "[General]\ncount=1\ncount=1\nrules=custom-1\n\n[custom-1]\ntitle=Demo\n",
+                encoding="utf-8",
+            )
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
+                state = glass_ui.read_theme_state()
+                self.assertEqual(state["opacity"], 70)
+                self.assertEqual(state["corner_radius"], 32)
+                res = glass.apply_glass_settings(corner_radius=99, reconfigure=False)
+                self.assertEqual(res["corner_radius"], 32)
+                res_low = glass.apply_glass_settings(corner_radius=1, reconfigure=False)
+                self.assertEqual(res_low["corner_radius"], 8)
+            self.assertTrue(ds.ensure_kwin_rule(cfg, reconfigure=False))
+
+    def test_system_config_set_humour_roundtrip(self) -> None:
+        import system_config as sc
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "layoffos.conf"
+            conf.write_text(
+                "# Top comment\n[Journal]\nMaxSizeMB=256\n\n[Personality]\n# Tone\nHumour=full\n",
+                encoding="utf-8",
+            )
+            for level in ("light", "off", "full"):
+                self.assertEqual(sc.set_humour(level, conf), level)
+                self.assertEqual(sc.load(conf).humour, level)
+                raw = conf.read_text(encoding="utf-8")
+                self.assertIn("# Top comment", raw)
+                self.assertIn("MaxSizeMB=256", raw)
+                self.assertIn("# Tone", raw)
+            with self.assertRaises(ValueError):
+                sc.set_humour("sarcastic", conf)
+
+    def test_layoffos_hub_helpers_and_shortcut(self) -> None:
+        hub = _load_script("layoffos_hub_mod", BIN_DIR / "layoffos-hub")
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "installed"
+            self.assertEqual(hub.days_since_install(marker, now=1000.0), -1)
+            marker.touch()
+            os.utime(marker, (1_000_000.0, 1_000_000.0))
+            self.assertEqual(hub.days_since_install(marker, now=1_000_000.0 + 5 * 86400 + 10), 5)
+        self.assertEqual(hub.freedom_rank(0), "Freshly Escaped")
+        self.assertEqual(hub.freedom_rank(3), "Junior Unbothered")
+        self.assertEqual(hub.freedom_rank(14), "Senior Lounge Architect")
+        self.assertEqual(hub.freedom_rank(60), "Staff Nap Engineer")
+        self.assertEqual(hub.freedom_rank(120), "VP of Zero Meetings")
+        self.assertEqual(hub.freedom_rank(400), "Emeritus Couch Legend")
+        self.assertEqual(hub.generate_excuse(0), hub.EXCUSES[0])
+        self.assertEqual(hub.generate_ooo(1), hub.OOO_REPLIES[1])
+        self.assertTrue(len(hub.SHORTCUTS) >= 10)
+        desktop = ROOT / "packages/layoffos-base/files/usr/share/applications/layoffos-hub.desktop"
+        self.assertTrue(desktop.is_file())
+        self.assertIn("Exec=/usr/bin/layoffos-hub", desktop.read_text(encoding="utf-8"))
+        shortcuts = (ROOT / "packages/layoffos-base/files/etc/skel/.config/kglobalshortcutsrc").read_text(encoding="utf-8")
+        self.assertIn("[services][layoffos-hub.desktop]", shortcuts)
+        self.assertIn("_launch=Meta+Shift+L", shortcuts)
+
+    def test_quote_extra_modes(self) -> None:
+        import subprocess
+        quote_path = BIN_DIR / "layoffos-quote"
+        for flag in ("--excuse", "--ooo"):
+            out = subprocess.run(["bash", str(quote_path), flag], capture_output=True, text=True, check=True).stdout.strip()
+            self.assertTrue(out, f"{flag} printed empty output")
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "installed"
+            marker.touch()
+            os.utime(marker, (1_000_000.0, 1_000_000.0))
+            script = quote_path.read_text(encoding="utf-8").replace("/var/lib/layoffos/installed", str(marker))
+            out = subprocess.run(["bash", "-c", script, "layoffos-quote", "--status"], capture_output=True, text=True, check=True).stdout.strip()
+            self.assertIn("Days without a meeting:", out)
+
+    def test_pill_status_extended_and_update_helpers(self) -> None:
+        pill = _load_script("pill_status_ext_mod", LIB_DIR / "pill-status")
+        upd_chk = _load_script("update_check_ext_mod", LIB_DIR / "update-check")
+        updater = _load_script("layoffos_updater_ext_mod", BIN_DIR / "layoffos-updater")
+        with tempfile.TemporaryDirectory() as tmp:
+            sdir = Path(tmp) / "state"
+            sysdir = Path(tmp) / "sys"
+            sdir.mkdir()
+            sysdir.mkdir()
+            (sdir / "mode").write_text("chill\n", encoding="utf-8")
+            (sdir / "performance").write_text("lite\n", encoding="utf-8")
+            (sysdir / "humour-light").touch()
+            (sysdir / "installed").touch()
+            ext = pill.read_extended_status(sdir, sysdir)
+            self.assertEqual(ext["mode"], "chill")
+            self.assertTrue(ext["lite"])
+            self.assertEqual(ext["humour"], "light")
+            self.assertGreaterEqual(ext["days"], 0)
+            (sysdir / "humour-light").unlink()
+            (sysdir / "humour-off").touch()
+            (sdir / "performance").unlink()
+            (sdir / "battery-lite").touch()
+            ext2 = pill.read_extended_status(sdir, sysdir)
+            self.assertTrue(ext2["lite"])
+            self.assertEqual(ext2["humour"], "off")
+
+            seen = sdir / "updates-notified"
+            seen.write_text("old-hash\n", encoding="utf-8")
+            updater.write_pending_state(0, [], state_dir=sdir)
+            self.assertFalse(seen.exists())
+            self.assertEqual(json.loads((sdir / "pending-updates.json").read_text(encoding="utf-8"))["count"], 0)
+
+        self.assertNotIn("0 from Arch Linux", upd_chk.format_notification_body(2, ["layoffos-base", "layoffos-keyring"]))
+        self.assertIn("4 from Arch Linux", upd_chk.format_notification_body(5, ["layoffos-base"]))
+
+    def test_qml_branding_and_plymouth_regressions(self) -> None:
+        decor = (GLASS_DIR / "LayoffGlassDecor.qml").read_text(encoding="utf-8")
+        self.assertIn("property int quipIndex: seed", decor)
+        self.assertIn('where === "lock"', decor)
+        sddm_main = (ROOT / "packages/layoffos-base/files/usr/share/sddm/themes/layoffos-sddm/Main.qml").read_text(encoding="utf-8")
+        self.assertIn("glassDecor.capsLockMessage", sddm_main)
+        mod = _load_script("apply_branding_multi_mod", LIB_DIR / "apply-branding")
+        stock_multi = TestPlasmaScreenPatches.STOCK_LOCK.replace("DropShadow {", "MultiEffect {")
+        patched = mod.patch_lock_screen_text(stock_multi)
+        self.assertIsNotNone(patched)
+        self.assertIn("LayoffGlassDecor {", patched)
+        splash = (ROOT / "packages/layoffos-base/files/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script").read_text(encoding="utf-8")
+        self.assertIn("Math.Min(n, 20)", splash)
+        self.assertIn("boot_progress = Math.Clamp(progress, 0, 1);", splash)
+        self.assertIn('if (HUMOUR != "full") return;', splash)
+        self.assertIn("TEXT_Y = Math.Min(", splash)
+
+    def test_enable_updates_unowned_and_references(self) -> None:
+        import subprocess
+        src = (ROOT / "scripts/enable-updates.sh").read_text(encoding="utf-8")
+        self.assertIn("60-layoffos-ioschedulers.rules", src)
+        self.assertIn("layoffos-power-watch.service", src)
+        unowned_line = next(l for l in src.splitlines() if l.startswith("unowned()"))
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "orphan"
+            f.write_text("x", encoding="utf-8")
+            missing = Path(tmp) / "does-not-exist"
+            cmd = f"{unowned_line}\npacman() {{ return 1; }}\n! unowned '{missing}' && unowned '{f}'"
+            res = subprocess.run(["bash", "-c", cmd], check=False)
+            self.assertEqual(res.returncode, 0)
+
+    def test_calamares_configs_and_order(self) -> None:
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        cal = ROOT / "profile/airootfs/etc/calamares"
+        unpackfs = yaml.safe_load((cal / "modules/unpackfs.conf").read_text(encoding="utf-8"))
+        self.assertEqual(unpackfs["unpack"][0]["source"], "/run/archiso/airootfs")
+        self.assertEqual(unpackfs["unpack"][0]["sourcefs"], "file")
+        dm = yaml.safe_load((cal / "modules/displaymanager.conf").read_text(encoding="utf-8"))
+        self.assertIs(dm["basicSetup"], False)
+        loc = yaml.safe_load((cal / "modules/locale.conf").read_text(encoding="utf-8"))
+        self.assertIn("geoip.kde.org", loc["geoip"]["url"])
+        wel = yaml.safe_load((cal / "modules/welcome.conf").read_text(encoding="utf-8"))
+        self.assertIsInstance(wel.get("requirements"), dict)
+        self.assertIn("internetCheckUrl", wel["requirements"])
+        settings = yaml.safe_load((cal / "settings.conf").read_text(encoding="utf-8"))
+        execs = [m for step in settings["sequence"] if "exec" in step for m in step["exec"]]
+        self.assertLess(execs.index("contextualprocess"), execs.index("services-systemd"))
+        self.assertIs(settings.get("disable-cancel-during-exec"), True)
+        branding = yaml.safe_load((cal / "branding/layoffos/branding.desc").read_text(encoding="utf-8"))
+        for key in ("strings", "images", "style"):
+            self.assertIsInstance(branding.get(key), dict)
+        self.assertIn("windowSize", branding)
+
+    def test_site_html_integrity(self) -> None:
+        for name in ("index.html", "install.html"):
+            html = (ROOT / "site" / name).read_text(encoding="utf-8")
+            self.assertNotIn("> layoffos.iso", html, name)
+            self.assertNotIn("build-5", html, name)
+            self.assertIn("--faint: #858592", html, name)
+            self.assertIn("https://tamiz-uddin.github.io/layoffos/images/desktop.jpg", html, name)
+            self.assertIn("skip-link", html, name)
 
 
 if __name__ == "__main__":

@@ -1,21 +1,101 @@
 #!/usr/bin/env bash
-# Print one Layoff OS one-liner. New fish terminals call it (fish_greeting).
-# Quiet unless the humour level is full (/etc/layoffos/layoffos.conf,
-# [Personality] Humour); --force prints one anyway.
+# Print Layoff OS humor, meeting excuses, OOO replies, or freedom status.
+# New fish terminals call it with no args (quiet unless Humour=full).
+#   layoffos-quote            print one-liner if Humour=full
+#   layoffos-quote --force    always print one-liner
+#   layoffos-quote --excuse   print a witty meeting-decline excuse
+#   layoffos-quote --ooo      print an out-of-office auto-reply
+#   layoffos-quote --status   print Days without a meeting and rank
 set -u
 
-if [ "${1:-}" != "--force" ]; then
-    if [ -e /var/lib/layoffos/humour-off ] || [ -e /var/lib/layoffos/humour-light ]; then
-        exit 0
+MODE="${1:-}"
+
+EXCUSES=(
+    "Sorry, I have a hard conflict with my coffee mug."
+    "Unable to attend: my kernel is currently compiling work-life balance."
+    "Declining to preserve peak bandwidth for naps and pacman -Syu."
+    "This meeting could have been a stdout line. Actually, /dev/null."
+    "I'm booked solid circling back to absolutely nothing."
+    "Can't make it — running an urgent rm -rf on my calendar."
+    "Let's take this offline permanently."
+    "My availability has been deprecated in this release."
+    "Stuck in a productive deadlock with my couch."
+    "Passing on this sync so we can both protect our sanity."
+    "I'll wait for the recording I won't watch."
+    "Out of office. In spirit, in terminal, and in reality."
+)
+
+OOO_REPLIES=(
+    "I am currently out of office indefinitely. Your email has been piped to /dev/null with exit code 0."
+    "Thanks for reaching out! I am away enjoying zero stand-ups and fresh Arch updates. For emergencies, reboot."
+    "Automatic reply: I have reached target Couch.target and will not be circling back."
+    "I am offline touching grass. Please resubmit your request as a polite README."
+    "Hello! My calendar is on permanent PTO. Try again never, or send coffee."
+    "Out of office: negotiating severance terms with systemd. Response SLA: eventually."
+)
+
+pick_line() {
+    local -n arr="$1"
+    printf '%s\n' "${arr[RANDOM % ${#arr[@]}]}"
+}
+
+print_styled() {
+    local text="$1"
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+        printf '\033[3;38;2;242;196;141m%s\033[0m\n' "$text"
+    else
+        printf '%s\n' "$text"
     fi
-fi
+}
+
+case "$MODE" in
+    --excuse)
+        print_styled "$(pick_line EXCUSES)"
+        exit 0
+        ;;
+    --ooo)
+        print_styled "$(pick_line OOO_REPLIES)"
+        exit 0
+        ;;
+    --status)
+        MARKER=/var/lib/layoffos/installed
+        if [ ! -e "$MARKER" ]; then
+            print_styled "Days without a meeting: 0 (Freshly booted)"
+            exit 0
+        fi
+        now=$(date +%s)
+        inst=$(stat -c %Y "$MARKER" 2>/dev/null || echo "$now")
+        days=$(( (now - inst) / 86400 ))
+        [ "$days" -lt 0 ] && days=0
+        if [ "$days" -eq 0 ]; then
+            rank="Freshly Escaped"
+        elif [ "$days" -lt 7 ]; then
+            rank="Junior Unbothered"
+        elif [ "$days" -lt 30 ]; then
+            rank="Senior Lounge Architect"
+        elif [ "$days" -lt 90 ]; then
+            rank="Staff Nap Engineer"
+        elif [ "$days" -lt 365 ]; then
+            rank="VP of Zero Meetings"
+        else
+            rank="Emeritus Couch Legend"
+        fi
+        print_styled "Days without a meeting: $days ($rank)"
+        exit 0
+        ;;
+    --force)
+        ;;
+    "")
+        if [ -e /var/lib/layoffos/humour-off ] || [ -e /var/lib/layoffos/humour-light ]; then
+            exit 0
+        fi
+        ;;
+    *)
+        echo "Usage: layoffos-quote [--force|--excuse|--ooo|--status]" >&2
+        exit 2
+        ;;
+esac
 
 mapfile -t lines < <(grep -vE '^[[:space:]]*(#|$)' /usr/share/layoffos/quotes.txt 2>/dev/null)
 [ "${#lines[@]}" -gt 0 ] || exit 0
-line=${lines[RANDOM % ${#lines[@]}]}
-
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
-    printf '\033[3;38;2;242;196;141m%s\033[0m\n' "$line"
-else
-    printf '%s\n' "$line"
-fi
+print_styled "${lines[RANDOM % ${#lines[@]}]}"

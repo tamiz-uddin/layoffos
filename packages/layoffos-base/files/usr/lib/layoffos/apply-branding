@@ -4,7 +4,7 @@
 Several files replaced here belong to Arch packages (filesystem, plasma-workspace,
 libplasma, breeze, ...). A package upgrade restores the originals, so this script
 runs once at ISO build time (customize_airootfs.sh) and again after every relevant
-pacman transaction (/etc/pacman.d/hooks/layoffos-branding.hook). It must stay
+pacman transaction (/usr/share/libalpm/hooks/layoffos-branding.hook). It must stay
 idempotent.
 """
 import json
@@ -181,6 +181,10 @@ LOCK_DECOR = """        // Layoff OS glass card, one-liners and easter eggs (org
 FAIL_STOCK = 'const msg = i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Unlocking failed");'
 CAPS_STOCK = 'parts.push(i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Caps Lock is on"));'
 DECOR_ANCHOR = "        DropShadow {\n            id: clockShadow"
+DECOR_ANCHORS = (
+    DECOR_ANCHOR,
+    "        MultiEffect {\n            id: clockShadow",
+)
 
 
 def _add_import(text: str, module: str) -> str | None:
@@ -201,14 +205,15 @@ def patch_lock_screen_text(text: str) -> str | None:
     """
     if PATCH_MARK in text:
         return text
-    if FAIL_STOCK not in text or CAPS_STOCK not in text or text.count(DECOR_ANCHOR) != 1:
+    anchor = next((a for a in DECOR_ANCHORS if text.count(a) == 1), None)
+    if FAIL_STOCK not in text or CAPS_STOCK not in text or anchor is None:
         return None
     out = _add_import(text, "org.layoffos.glass")
     if out is None:
         return None
     out = out.replace(FAIL_STOCK, FAIL_STOCK.replace("const msg = i18ndc(", "const msg = layoffDecor.failMessage(i18ndc(").replace(");", "));"))
     out = out.replace(CAPS_STOCK, CAPS_STOCK.replace("parts.push(i18ndc(", "parts.push(layoffDecor.capsLockMessage(i18ndc(").replace("));", ")));"))
-    out = out.replace(DECOR_ANCHOR, LOCK_DECOR + DECOR_ANCHOR)
+    out = out.replace(anchor, LOCK_DECOR + anchor)
     return PATCH_MARK + "\n" + out
 
 

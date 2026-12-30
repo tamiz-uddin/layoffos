@@ -1,7 +1,6 @@
 """Shared Golden Gate Pure Liquid Glass UI kit for Layoff OS PyQt6 apps."""
 from __future__ import annotations
 
-import configparser
 import os
 from pathlib import Path
 
@@ -16,6 +15,16 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from kconfig_io import read_ini
+
+
+def set_desktop_name(app, desktop_id: str) -> None:
+    """Associate a PyQt6 app with its .desktop ID for Wayland dock/taskbar icons."""
+    try:
+        app.setDesktopFileName(desktop_id)
+    except Exception:
+        pass
+
 
 def _config_dir() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
@@ -26,26 +35,22 @@ def read_theme_state() -> dict[str, object]:
     cfg = _config_dir()
     kdeglobals = cfg / "kdeglobals"
     kwinrc = cfg / "kwinrc"
-    cp = configparser.ConfigParser(interpolation=None)
-    cp.optionxform = str
     dark = True
     opacity = 65
     reduce_trans = False
     corner_radius = 18
 
     if kdeglobals.is_file():
+        cp = read_ini(kdeglobals)
         try:
-            cp.read(kdeglobals, encoding="utf-8")
             opacity = cp.getint("MacTahoeLiquidKde", "GlassOpacity", fallback=65)
             reduce_trans = cp.getboolean("MacTahoeLiquidKde", "ReduceTransparency", fallback=False)
         except (OSError, ValueError):
             pass
 
     if kwinrc.is_file():
+        kw = read_ini(kwinrc)
         try:
-            kw = configparser.ConfigParser(interpolation=None)
-            kw.optionxform = str
-            kw.read(kwinrc, encoding="utf-8")
             corner_radius = kw.getint("Round-Corners", "Size", fallback=22)
         except (OSError, ValueError):
             pass
@@ -213,6 +218,92 @@ def apply_glass_stylesheet(widget: QWidget, state: dict[str, object] | None = No
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
             height: 0px;
         }}
+        QMenu {{
+            background: rgba(24, 27, 36, 238);
+            color: {t['text']};
+            border: 1px solid rgba(255, 255, 255, 42);
+            border-radius: 12px;
+            padding: 6px;
+        }}
+        QMenu::item {{
+            padding: 6px 14px;
+            border-radius: 7px;
+        }}
+        QMenu::item:selected {{
+            background: rgba(216, 149, 95, 85);
+        }}
+        QToolTip {{
+            background: rgba(22, 24, 33, 240);
+            color: {t['text']};
+            border: 1px solid rgba(242, 196, 141, 70);
+            border-radius: 8px;
+            padding: 5px 8px;
+        }}
+        QTabWidget::pane {{
+            border: 1px solid {t['card_border']};
+            border-radius: 14px;
+            background: {t['card']};
+            top: -1px;
+        }}
+        QTabBar::tab {{
+            background: transparent;
+            color: {t['muted']};
+            padding: 8px 16px;
+            margin-right: 4px;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
+            font-weight: 500;
+        }}
+        QTabBar::tab:hover {{
+            color: {t['text']};
+            background: rgba(255, 255, 255, 16);
+        }}
+        QTabBar::tab:selected {{
+            color: #f2c48d;
+            background: rgba(216, 149, 95, 38);
+            border: 1px solid rgba(242, 196, 141, 72);
+            border-bottom: none;
+            font-weight: 600;
+        }}
+        QComboBox {{
+            background: {t['input_bg']};
+            color: {t['text']};
+            border: 1px solid {t['card_border']};
+            border-radius: 10px;
+            padding: 6px 10px;
+        }}
+        QComboBox:focus {{
+            border: 1px solid {t['accent']};
+        }}
+        QProgressBar {{
+            background: rgba(255, 255, 255, 20);
+            border: none;
+            border-radius: 4px;
+            height: 6px;
+            text-align: center;
+        }}
+        QProgressBar::chunk {{
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #d8955f, stop:1 #f2c48d);
+            border-radius: 4px;
+        }}
+        QPushButton#CopperButton {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f2c48d, stop:1 #d8955f);
+            color: #1a0f07;
+            border: 1px solid rgba(255, 255, 255, 70);
+            font-weight: 700;
+        }}
+        QPushButton#CopperButton:hover {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f8d4a7, stop:1 #e1a16d);
+        }}
+        QLabel#CopperPill {{
+            background: rgba(216, 149, 95, 42);
+            color: #f2c48d;
+            border: 1px solid rgba(242, 196, 141, 88);
+            border-radius: 11px;
+            padding: 3px 10px;
+            font-size: 11px;
+            font-weight: 700;
+        }}
         """
     )
     return t
@@ -362,9 +453,9 @@ class GlassWindow(QWidget):
 
             if self._accent_rim:
                 edge = QLinearGradient(rect.left(), rect.top(), rect.right(), rect.bottom())
-                edge.setColorAt(0.0, QColor(10, 132, 255, 150))
-                edge.setColorAt(0.5, QColor(191, 90, 242, 125))
-                edge.setColorAt(1.0, QColor(100, 210, 255, 150))
+                edge.setColorAt(0.0, QColor(242, 196, 141, 155))
+                edge.setColorAt(0.45, QColor(216, 149, 95, 115))
+                edge.setColorAt(1.0, QColor(10, 132, 255, 145))
                 painter.setPen(QPen(edge, 1.4))
             else:
                 rim = QColor(255, 255, 255, 52) if dark else QColor(255, 255, 255, 195)
@@ -388,6 +479,9 @@ class GlassWindow(QWidget):
             grad.setColorAt(1.0, QColor(240, 242, 247, alpha))
 
         painter.fillRect(rect, grad)
+        if dark and not reduce_t:
+            painter.setPen(QPen(QColor(255, 255, 255, 24), 1.0))
+            painter.drawLine(rect.left() + 16, rect.top() + 1, rect.right() - 16, rect.top() + 1)
 
 
 def make_header(title_text: str, subtitle_text: str = "") -> QWidget:

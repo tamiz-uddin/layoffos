@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import configparser
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/layoffos")
+from kconfig_io import kwin_reconfigure, read_ini, write_kde_entries  # noqa: E402
 
 
 def _config_dir() -> Path:
@@ -18,10 +17,7 @@ def _config_dir() -> Path:
 
 
 def _read_kwin_materials(kwinrc: Path) -> dict[str, dict[str, object]]:
-    cp = configparser.ConfigParser(interpolation=None)
-    cp.optionxform = str
-    if kwinrc.is_file():
-        cp.read(kwinrc, encoding="utf-8")
+    cp = read_ini(kwinrc)
     raw = cp.get("Effect-liquidglass", "ComponentMaterials", fallback="{}")
     try:
         data = json.loads(raw)
@@ -32,22 +28,11 @@ def _read_kwin_materials(kwinrc: Path) -> dict[str, dict[str, object]]:
     return {}
 
 
-def _write_ini_key(path: Path, section: str, key: str, value: str) -> None:
-    from kconfig_io import write_kde_entries
-    write_kde_entries(path, [(section, key, value)])
-
-
 def _read_state() -> dict[str, object]:
     kdeglobals = _config_dir() / "kdeglobals"
     kwinrc = _config_dir() / "kwinrc"
-    cp_g = configparser.ConfigParser(interpolation=None)
-    cp_g.optionxform = str
-    if kdeglobals.is_file():
-        cp_g.read(kdeglobals, encoding="utf-8")
-    cp_w = configparser.ConfigParser(interpolation=None)
-    cp_w.optionxform = str
-    if kwinrc.is_file():
-        cp_w.read(kwinrc, encoding="utf-8")
+    cp_g = read_ini(kdeglobals)
+    cp_w = read_ini(kwinrc)
 
     return {
         "opacity": cp_g.getint("MacTahoeLiquidKde", "GlassOpacity", fallback=65),
@@ -68,16 +53,18 @@ def apply_glass_settings(
     cur = _read_state()
     op = max(0, min(100, int(cur["opacity"] if opacity is None else opacity)))
     red = bool(cur["reduce_transparency"] if reduce_transparency is None else reduce_transparency)
-    rad = int(cur["corner_radius"] if corner_radius is None else corner_radius)
+    rad = max(8, min(32, int(cur["corner_radius"] if corner_radius is None else corner_radius)))
     min_icons = bool(cur["minimal_menu_icons"] if minimal_menu_icons is None else minimal_menu_icons)
 
     cfg = _config_dir()
     kdeglobals = cfg / "kdeglobals"
     kwinrc = cfg / "kwinrc"
 
-    _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "GlassOpacity", str(op))
-    _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "ReduceTransparency", "true" if red else "false")
-    _write_ini_key(kdeglobals, "MacTahoeLiquidKde", "MinimalMenuIcons", "true" if min_icons else "false")
+    write_kde_entries(kdeglobals, [
+        ("MacTahoeLiquidKde", "GlassOpacity", str(op)),
+        ("MacTahoeLiquidKde", "ReduceTransparency", "true" if red else "false"),
+        ("MacTahoeLiquidKde", "MinimalMenuIcons", "true" if min_icons else "false"),
+    ])
 
     # Interpolate Golden Gate fluid glass parameters from Clear (0) -> Frosted (65) -> Tinted (100).
     # NOTE: In Effect-liquidglass, SurfaceTransparencyLight/Dark is light *transmission* (0..100):
@@ -119,25 +106,22 @@ def apply_glass_settings(
         })
         mats[comp] = entry
 
-    _write_ini_key(kwinrc, "Effect-liquidglass", "BlurStrength", str(blur_base))
-    _write_ini_key(kwinrc, "Effect-liquidglass", "RgbDriftStrength", str(rgb_drift))
-    _write_ini_key(kwinrc, "Effect-liquidglass", "RefractionWidth", str(refract))
-    _write_ini_key(kwinrc, "Effect-liquidglass", "BlurNonMatching", "true")
-    _write_ini_key(kwinrc, "Effect-liquidglass", "ComponentMaterials", json.dumps(mats, separators=(",", ":")))
     # Lite mode may keep the glass shader off; its settings are still saved for Full.
     from performance_profile import is_lite, lite_keys
     lite_off = is_lite() and ("kwinrc", "Plugins", "liquidglassEnabled") in lite_keys()
-    _write_ini_key(kwinrc, "Plugins", "liquidglassEnabled", "false" if red or lite_off else "true")
-    _write_ini_key(kwinrc, "Round-Corners", "Size", str(rad))
-    _write_ini_key(kwinrc, "Round-Corners", "InactiveCornerRadius", str(rad))
+    write_kde_entries(kwinrc, [
+        ("Effect-liquidglass", "BlurStrength", str(blur_base)),
+        ("Effect-liquidglass", "RgbDriftStrength", str(rgb_drift)),
+        ("Effect-liquidglass", "RefractionWidth", str(refract)),
+        ("Effect-liquidglass", "BlurNonMatching", "true"),
+        ("Effect-liquidglass", "ComponentMaterials", json.dumps(mats, separators=(",", ":"))),
+        ("Plugins", "liquidglassEnabled", "false" if red or lite_off else "true"),
+        ("Round-Corners", "Size", str(rad)),
+        ("Round-Corners", "InactiveCornerRadius", str(rad)),
+    ])
 
     if reconfigure:
-        subprocess.run(
-            ["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+        kwin_reconfigure()
     return {
         "opacity": op,
         "reduce_transparency": red,
@@ -149,9 +133,10 @@ def apply_glass_settings(
 def _launch_gui() -> int:
     from PyQt6.QtCore import Qt, QTimer
     from PyQt6.QtWidgets import QApplication, QCheckBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout
-    from glass_ui import GlassWindow, make_glass_card, make_header
+    from glass_ui import GlassWindow, make_glass_card, make_header, set_desktop_name
 
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-glass")
     win = GlassWindow("Liquid Glass Appearance — Layoff OS", 470, 415)
     root = QVBoxLayout(win)
     root.setContentsMargins(20, 18, 20, 18)

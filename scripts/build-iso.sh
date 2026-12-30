@@ -11,7 +11,8 @@ cd "$(dirname "$0")/.."
 CONTAINER="${LAYOFFOS_CONTAINER:-layoffos-build}"
 mkdir -p work out
 docker exec "$CONTAINER" bash -c '
-    set -e
+    set -euo pipefail
+    trap "rm -rf /tmp/profile" EXIT
     pacman -Syu --noconfirm archiso
     rm -rf /work/work /work/out /tmp/profile
     mkdir -p /work/work /work/out
@@ -20,8 +21,10 @@ docker exec "$CONTAINER" bash -c '
     if [ -s "$keydir/layoffos.gpg" ]; then
         pacman-key --init >/dev/null 2>&1 || true
         pacman-key --add "$keydir/layoffos.gpg"
-        pacman-key --lsign-key "$(cut -d: -f1 "$keydir/layoffos-trusted")"
-        echo layoffos-keyring >> /tmp/profile/packages.x86_64
+        while IFS=: read -r fpr _; do
+            [ -n "$fpr" ] && pacman-key --lsign-key "$fpr"
+        done < "$keydir/layoffos-trusted"
+        grep -qx layoffos-keyring /tmp/profile/packages.x86_64 || echo layoffos-keyring >> /tmp/profile/packages.x86_64
         echo "Including layoffos-keyring and the [layoffos] repository"
     else
         echo "No signing key exported: ISO built without the [layoffos] update repository"

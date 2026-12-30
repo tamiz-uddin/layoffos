@@ -29,6 +29,11 @@ Rectangle {
             "body": "Launch apps, tune glass opacity, or solve quick math in Ask Layoff. Drag files onto DropShelf instead of pinging Slack."
         },
         {
+            "badge": "LAYOFF LOUNGE & LITE MODE",
+            "title": "Smart Performance.\nPeak Personality.",
+            "body": "Press Meta+Shift+L for Layoff Lounge (excuses, OOO replies & humour levels). Lite mode and battery saver keep older laptops fast."
+        },
+        {
             "badge": "ALMOST DONE",
             "title": "Setting Up GRUB &\nSigned Updates.",
             "body": "Layoff OS updates cleanly with pacman -Syu. Grab a coffee — your severance workstation will be ready shortly."

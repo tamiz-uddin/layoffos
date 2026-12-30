@@ -5,5 +5,6 @@ GenericName=Workspace Mood Switcher
 Comment=Switch between Normal, Deep Work, Presentation, and Chill OS modes
 Exec=/usr/bin/layoffos-modes
 Icon=preferences-desktop-display
+StartupWMClass=layoffos-modes
 Terminal=false
 Categories=System;Settings;

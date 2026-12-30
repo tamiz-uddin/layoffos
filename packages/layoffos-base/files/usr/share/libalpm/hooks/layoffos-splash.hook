@@ -1,5 +1,5 @@
-# Rebuild the initramfs when the Layoff OS boot splash changes, so the new
-# theme is shown at the next boot. See /usr/lib/layoffos/apply-splash.
+# Rebuild the initramfs when the Layoff OS boot splash changes or Plymouth
+# upgrades (which overwrites spinner/watermark.png). See /usr/lib/layoffos/apply-splash.
 
 [Trigger]
 Operation = Install
@@ -7,9 +7,16 @@ Operation = Upgrade
 Type = Path
 Target = usr/share/plymouth/themes/layoffos-splash/*
 
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = plymouth
+
 [Action]
 Description = Updating Layoff OS boot splash...
 When = PostTransaction
 Depends = plymouth
 Depends = mkinitcpio
+Depends = python
 Exec = /usr/lib/layoffos/apply-splash

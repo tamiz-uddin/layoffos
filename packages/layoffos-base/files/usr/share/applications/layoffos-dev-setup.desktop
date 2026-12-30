@@ -2,8 +2,9 @@
 Type=Application
 Name=Developer Setup
 GenericName=Toolchain Installer
-Comment=One-click install Git, Docker, Node.js, Python, and build tools
+Comment=One-click install base-devel, Docker, uv, Node.js, Neovim, Rust, Go, and gh
 Exec=/usr/bin/layoffos-dev-setup
 Icon=utilities-terminal
+StartupWMClass=layoffos-dev-setup
 Terminal=false
 Categories=Development;System;

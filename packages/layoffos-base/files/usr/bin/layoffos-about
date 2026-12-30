@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -13,7 +14,8 @@ from PyQt6.QtGui import QFont, QPixmap
 from PyQt6.QtWidgets import QApplication, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
-from glass_ui import GlassWindow, make_glass_card
+from glass_ui import GlassWindow, make_glass_card, set_desktop_name
+import system_config
 
 
 def _cpu_model() -> str:
@@ -73,21 +75,47 @@ def _disk_root() -> str:
     return f"{usage.used / (1024**3):.1f} GB / {usage.total / (1024**3):.1f} GB"
 
 
+def _days_since_install(marker: Path = Path("/var/lib/layoffos/installed")) -> int:
+    try:
+        return max(0, int((time.time() - marker.stat().st_mtime) // 86400))
+    except OSError:
+        return -1
+
+
+def _daily_quote() -> str:
+    if system_config.humour() != "full":
+        return ""
+    try:
+        res = subprocess.run(["/usr/bin/layoffos-quote", "--force"], capture_output=True, text=True, check=False, timeout=2)
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return ""
+
+
+def _spawn(cmd: list[str]) -> None:
+    try:
+        subprocess.Popen(cmd, start_new_session=True)
+    except OSError:
+        pass
+
+
 class AboutWindow(GlassWindow):
-    _details_ready = pyqtSignal(str, str)
+    _details_ready = pyqtSignal(str, str, str)
 
     def __init__(self) -> None:
-        super().__init__("About Layoff OS", 500, 580)
+        super().__init__("About Layoff OS", 520, 650)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 22, 24, 22)
-        root.setSpacing(12)
+        root.setSpacing(10)
 
         logo_lbl = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         logo_path = Path("/usr/share/pixmaps/layoffos.png")
         if logo_path.is_file():
             pix = QPixmap(str(logo_path)).scaled(
-                92, 92, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                90, 90, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
             )
             logo_lbl.setPixmap(pix)
         root.addWidget(logo_lbl)
@@ -104,6 +132,34 @@ class AboutWindow(GlassWindow):
         sub.setWordWrap(True)
         root.addWidget(sub)
 
+        humour = system_config.humour()
+        days = _days_since_install()
+        if humour != "off":
+            badge_row = QHBoxLayout()
+            badge_row.addStretch(1)
+            text = f"Days without a meeting: {days}" if days >= 0 else "Out of office · Arch Linux"
+            pill = QLabel(text)
+            pill.setObjectName("CopperPill")
+            badge_row.addWidget(pill)
+            badge_row.addStretch(1)
+            root.addLayout(badge_row)
+
+        self._quote_lbl = QLabel("", alignment=Qt.AlignmentFlag.AlignCenter)
+        self._quote_lbl.setObjectName("SubtitleLabel")
+        self._quote_lbl.setWordWrap(True)
+        self._quote_lbl.setVisible(False)
+        root.addWidget(self._quote_lbl)
+
+        self._specs = {
+            "Processor": _cpu_model(),
+            "Graphics": "Detecting…",
+            "Memory": _ram_total(),
+            "Kernel": platform.release(),
+            "Build": "Checking…",
+            "Desktop": _session_label(),
+            "Disk (/)": _disk_root(),
+        }
+
         card, cl = make_glass_card()
         info = QFormLayout()
         info.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
@@ -114,13 +170,13 @@ class AboutWindow(GlassWindow):
         self._build_lbl = QLabel("Checking…")
         self._build_lbl.setWordWrap(True)
         for label_text, val in (
-            ("<b>Processor</b>", _cpu_model()),
+            ("<b>Processor</b>", self._specs["Processor"]),
             ("<b>Graphics</b>", self._gpu_lbl),
-            ("<b>Memory</b>", _ram_total()),
-            ("<b>Kernel</b>", platform.release()),
+            ("<b>Memory</b>", self._specs["Memory"]),
+            ("<b>Kernel</b>", self._specs["Kernel"]),
             ("<b>Build</b>", self._build_lbl),
-            ("<b>Desktop</b>", _session_label()),
-            ("<b>Disk (/)</b>", _disk_root()),
+            ("<b>Desktop</b>", self._specs["Desktop"]),
+            ("<b>Disk (/)</b>", self._specs["Disk (/)"]),
         ):
             lbl = val if isinstance(val, QLabel) else QLabel(val)
             lbl.setWordWrap(True)
@@ -131,44 +187,74 @@ class AboutWindow(GlassWindow):
 
         self._details_ready.connect(self._apply_details)
         threading.Thread(
-            target=lambda: self._details_ready.emit(_gpu_model(), _layoffos_version()),
+            target=lambda: self._details_ready.emit(_gpu_model(), _layoffos_version(), _daily_quote()),
             daemon=True,
         ).start()
 
         theme_row = QHBoxLayout()
         theme_row.setSpacing(8)
         self.btn_glass = QPushButton("Liquid Glass…")
-        self.btn_glass.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-glass"]))
+        self.btn_glass.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-glass"]))
         theme_row.addWidget(self.btn_glass)
 
+        btn_perf = QPushButton("Performance…")
+        btn_perf.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-performance"]))
+        theme_row.addWidget(btn_perf)
+
         btn_modes = QPushButton("Focus Modes…")
-        btn_modes.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-modes"]))
+        btn_modes.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-modes"]))
         theme_row.addWidget(btn_modes)
+        root.addLayout(theme_row)
+
+        extra_row = QHBoxLayout()
+        extra_row.setSpacing(8)
+        btn_lounge = QPushButton("Layoff Lounge…")
+        btn_lounge.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-hub"]))
+        extra_row.addWidget(btn_lounge)
 
         btn_dev = QPushButton("Developer Setup…")
-        btn_dev.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-dev-setup"]))
-        theme_row.addWidget(btn_dev)
-        root.addLayout(theme_row)
+        btn_dev.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-dev-setup"]))
+        extra_row.addWidget(btn_dev)
+
+        self.btn_copy = QPushButton("Copy Specs")
+        self.btn_copy.clicked.connect(self._copy_specs)
+        extra_row.addWidget(self.btn_copy)
+        root.addLayout(extra_row)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
         if shutil.which("calamares"):
             btn_install = QPushButton("Install Layoff OS")
-            btn_install.setObjectName("PrimaryButton")
-            btn_install.clicked.connect(lambda: subprocess.Popen(["pkexec", "/usr/bin/calamares"]))
+            btn_install.setObjectName("CopperButton")
+            btn_install.clicked.connect(lambda: _spawn(["pkexec", "/usr/bin/calamares"]))
             actions.addWidget(btn_install)
         btn_update = QPushButton("Software Update…")
-        btn_update.clicked.connect(lambda: subprocess.Popen(["/usr/bin/layoffos-updater"]))
+        if not shutil.which("calamares"):
+            btn_update.setObjectName("PrimaryButton")
+        btn_update.clicked.connect(lambda: _spawn(["/usr/bin/layoffos-updater"]))
         actions.addWidget(btn_update)
         root.addLayout(actions)
 
-    def _apply_details(self, gpu: str, build: str) -> None:
+    def _apply_details(self, gpu: str, build: str, quote: str) -> None:
         self._gpu_lbl.setText(gpu)
         self._build_lbl.setText(build)
+        self._specs["Graphics"] = gpu
+        self._specs["Build"] = build
+        if quote:
+            self._quote_lbl.setText(f"“{quote}”")
+            self._quote_lbl.setVisible(True)
+
+    def _copy_specs(self) -> None:
+        lines = ["Layoff OS (Golden Gate Edition)"] + [f"{k}: {v}" for k, v in self._specs.items()]
+        cb = QApplication.clipboard()
+        if cb is not None:
+            cb.setText("\n".join(lines))
+        self.btn_copy.setText("Copied!")
 
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-about")
     win = AboutWindow()
     win.show()
     raise SystemExit(app.exec())

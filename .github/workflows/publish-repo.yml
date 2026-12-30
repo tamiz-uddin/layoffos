@@ -25,6 +25,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,19 +33,20 @@ jobs:
       - name: Shell scripts (shellcheck, errors only)
         run: |
           files=$(grep -rlE '^#!.*(bash|/sh)' scripts packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos packages/layoffos-base/files/etc/skel)
-          shellcheck -S error $files
+          shellcheck -S error $files packages/*/*.install
 
       - name: Python syntax & unit tests
         run: |
-          files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py)
+          files=$(grep -rlE '^#!.*python' packages/layoffos-base/files/usr/bin packages/layoffos-base/files/usr/lib/layoffos; ls packages/layoffos-base/files/usr/lib/layoffos/*.py scripts/splash/*.py tests/*.py)
           for f in $files; do python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f"; done
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends python3-pyqt6 >/dev/null
-          QT_QPA_PLATFORM=offscreen python3 -B -m unittest discover -s tests -v
+          sudo apt-get install -y -qq --no-install-recommends python3-pyqt6 python3-pyqt6.qtqml python3-yaml >/dev/null
+          QT_QPA_PLATFORM=offscreen /usr/bin/python3 -B -m unittest discover -s tests -v
 
   publish:
     needs: validate
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -70,7 +72,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: aur-repo
-          key: repo-${{ hashFiles('aur/*/PKGBUILD') }}
+          key: repo-${{ hashFiles('aur/*/PKGBUILD', 'aur/*/*.patch') }}
           restore-keys: |
             repo-
 
@@ -84,8 +86,8 @@ jobs:
         env:
           KEY: ${{ secrets.LAYOFFOS_GPG_PRIVATE_KEY }}
         run: |
-          docker exec layoffos-build pacman -Sy --noconfirm --needed gnupg >/dev/null
-          printf '%s\n' "$KEY" | docker exec -i layoffos-build gpg --batch --import 2>&1 | grep -v -i 'secret key' || true
+          docker exec layoffos-build pacman -Syu --noconfirm --needed gnupg >/dev/null
+          printf '%s\n' "$KEY" | docker exec -i layoffos-build gpg --batch --quiet --import
 
       - name: Build and sign packages
         env:

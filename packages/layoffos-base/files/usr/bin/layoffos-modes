@@ -9,14 +9,16 @@ from PyQt6.QtCore import QFileSystemWatcher
 from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
-from glass_ui import GlassWindow, make_glass_card, make_header
+from glass_ui import GlassWindow, make_glass_card, make_header, set_desktop_name
 
 MODES = [
-    ("normal", "Normal Mode — Balanced Golden Gate experience"),
-    ("deepwork", "Deep Work — Do Not Disturb + distraction-free focus"),
-    ("presentation", "Presentation — Hide desktop widgets & mute popups"),
-    ("chill", "Chill Mode — Warm Night Shift & relaxed notifications"),
+    ("normal", "Normal Mode", "Normal Mode — Balanced Golden Gate experience"),
+    ("deepwork", "Deep Work", "Deep Work — Do Not Disturb + distraction-free focus"),
+    ("presentation", "Presentation", "Presentation — Hide desktop widgets & mute popups"),
+    ("chill", "Chill Mode", "Chill Mode — Warm Night Shift & relaxed notifications"),
 ]
+
+MODE_TITLES = {k: title for k, title, _label in MODES}
 
 
 def _state_dir() -> Path:
@@ -26,7 +28,7 @@ def _state_dir() -> Path:
 def _current_mode() -> str:
     try:
         val = (_state_dir() / "mode").read_text(encoding="utf-8").strip()
-        return val if val in {k for k, _ in MODES} else "normal"
+        return val if val in MODE_TITLES else "normal"
     except OSError:
         return "normal"
 
@@ -40,12 +42,12 @@ class ModesWindow(GlassWindow):
         layout.setSpacing(12)
 
         self._active = _current_mode()
-        self.header = make_header("Focus & Mood Modes", f"Current mode: {self._active.title()}")
+        self.header = make_header("Focus & Mood Modes", f"Current mode: {MODE_TITLES[self._active]}")
         layout.addWidget(self.header)
 
         card, cl = make_glass_card()
         self.buttons: dict[str, QPushButton] = {}
-        for key, label in MODES:
+        for key, _title, label in MODES:
             btn = QPushButton(label)
             btn.setMinimumHeight(42)
             btn.clicked.connect(lambda _checked=False, k=key: self._apply(k))
@@ -60,33 +62,46 @@ class ModesWindow(GlassWindow):
 
         self._highlight(self._active)
 
-        state_dir = _state_dir()
-        state_dir.mkdir(parents=True, exist_ok=True)
-        self._watcher = QFileSystemWatcher([str(state_dir)], self)
-        self._watcher.directoryChanged.connect(lambda _p: self._highlight(_current_mode()))
-        mode_file = state_dir / "mode"
-        if mode_file.is_file():
+        self._state_dir = _state_dir()
+        self._state_dir.mkdir(parents=True, exist_ok=True)
+        self._watcher = QFileSystemWatcher([str(self._state_dir)], self)
+        self._watcher.directoryChanged.connect(self._on_state_changed)
+        self._watcher.fileChanged.connect(self._on_state_changed)
+        self._watch_mode_file()
+
+    def _watch_mode_file(self) -> None:
+        mode_file = self._state_dir / "mode"
+        if mode_file.is_file() and str(mode_file) not in self._watcher.files():
             self._watcher.addPath(str(mode_file))
-            self._watcher.fileChanged.connect(lambda _p: self._highlight(_current_mode()))
+
+    def _on_state_changed(self, _path: str) -> None:
+        self._watch_mode_file()
+        self._highlight(_current_mode())
 
     def _highlight(self, active_key: str) -> None:
-        self._active = active_key
+        key = active_key if active_key in MODE_TITLES else "normal"
+        self._active = key
         for k, btn in self.buttons.items():
-            btn.setObjectName("PrimaryButton" if k == active_key else "")
+            btn.setObjectName("PrimaryButton" if k == key else "")
             btn.style().unpolish(btn)
             btn.style().polish(btn)
         sub = self.header.findChild(QLabel, "SubtitleLabel")
         if sub is not None:
-            sub.setText(f"Current mode: {active_key.title()}")
+            sub.setText(f"Current mode: {MODE_TITLES[key]}")
 
     def _apply(self, key: str) -> None:
-        subprocess.Popen(["/usr/bin/layoffos-mode", key])
+        try:
+            subprocess.Popen(["/usr/bin/layoffos-mode", key], start_new_session=True)
+        except OSError:
+            self.status.setText("Could not launch layoffos-mode")
+            return
         self._highlight(key)
-        self.status.setText(f"Switched to {key.title()} mode")
+        self.status.setText(f"Switched to {MODE_TITLES.get(key, key.title())}")
 
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-modes")
     win = ModesWindow()
     win.show()
     raise SystemExit(app.exec())

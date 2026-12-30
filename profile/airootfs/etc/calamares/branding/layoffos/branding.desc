@@ -7,7 +7,7 @@ componentName: layoffos
 welcomeStyleCalamares: false
 welcomeExpandingLogo: true
 windowExpanding: normal
-windowSize: 900px,600px
+windowSize: 1024px,640px
 windowPlacement: center
 sidebar: widget
 navigation: widget
@@ -32,10 +32,10 @@ images:
     productWelcome:      "product.png"
 
 style:
-    SidebarBackground:        "#14161a"
-    SidebarText:              "#e6e6e6"
-    SidebarTextCurrent:       "#ffffff"
-    SidebarBackgroundCurrent: "#3daee9"
+    SidebarBackground:        "#0d0f16"
+    SidebarText:              "#c7cedb"
+    SidebarTextCurrent:       "#1a0f07"
+    SidebarBackgroundCurrent: "#d8955f"
 
 # slideshow.qml is a plain QML item, so API 1 (loaded when installing starts).
 slideshow: "slideshow.qml"

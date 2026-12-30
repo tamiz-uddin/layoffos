@@ -1,10 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Layoff OS Performance
+GenericName=Performance & Lite Profile
 Comment=Choose Lite (fast on older hardware) or Full (all glass effects), and what Lite turns off
 Keywords=lite;fast;speed;performance;effects;low end;
 Exec=/usr/bin/layoffos-performance
 Icon=speedometer
+StartupWMClass=layoffos-performance
 Categories=Settings;DesktopSettings;
 Terminal=false
 Actions=Lite;Full;

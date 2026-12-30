@@ -5,5 +5,6 @@ GenericName=Zero-Trace Privacy Session
 Comment=Toggle zero-trace privacy session (pauses tracking and wipes history on exit)
 Exec=/usr/bin/layoffos-ghost
 Icon=view-private
+StartupNotify=false
 Terminal=false
 Categories=System;Utility;

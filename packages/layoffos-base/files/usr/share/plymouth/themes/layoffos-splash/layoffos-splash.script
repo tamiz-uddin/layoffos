@@ -202,6 +202,7 @@ plane.base = Image("plane.png").Scale(96 * UI, 96 * UI);
 plane.sprite = Sprite(plane.base);
 plane.sprite.SetZ(-70);
 plane.sprite.SetOpacity(0);
+plane.last_angle = -999;
 PLANE_EVERY = 520;
 PLANE_FRAMES = 330;
 PLANE_DELAY = 140;
@@ -216,6 +217,7 @@ for (i = 0; i < SLIP_COUNT; i++)
     slips[i].sprite.SetZ(-71);
     slips[i].sprite.SetOpacity(0);
     slips[i].active = 0;
+    slips[i].last_rot = -999;
   }
 slip_cycle = -1;
 
@@ -251,7 +253,7 @@ fun update_slips(t, f, p)
     if (p >= LOOP_START && p <= LOOP_END && cycle != slip_cycle)
       {
         slip_cycle = cycle;
-        for (i = 0; i < SLIP_COUNT; i++)
+        for (local.i = 0; i < SLIP_COUNT; i++)
           {
             slips[i].active = 1;
             slips[i].t0 = t + i * 8;
@@ -261,7 +263,7 @@ fun update_slips(t, f, p)
             slips[i].spd = 2.0 + (i % 2) * 0.7;
           }
       }
-    for (i = 0; i < SLIP_COUNT; i++)
+    for (local.i = 0; i < SLIP_COUNT; i++)
       {
         if (!slips[i].active) continue;
         local.age = t - slips[i].t0;
@@ -275,7 +277,11 @@ fun update_slips(t, f, p)
           }
         local.x = slips[i].x0 + Math.Sin(age * 0.09 + i) * slips[i].sway;
         local.rot = Math.Sin(age * 0.11 + i) * 0.55;
-        slips[i].sprite.SetImage(slip.base.Rotate(rot));
+        if (Math.Abs(rot - slips[i].last_rot) > 0.03)
+          {
+            slips[i].sprite.SetImage(slip.base.Rotate(rot));
+            slips[i].last_rot = rot;
+          }
         slips[i].sprite.SetX(Math.Int(sx(x) - slip.base.GetWidth() / 2));
         slips[i].sprite.SetY(Math.Int(sy(y) - slip.base.GetHeight() / 2));
         local.fade = Math.Clamp((HORIZON_Y - 12 - y) / 90, 0, 1);
@@ -285,6 +291,7 @@ fun update_slips(t, f, p)
 
 fun update_plane(t)
   {
+    if (HUMOUR != "full") return;
     if (t < PLANE_DELAY) return;
     local.f = (t - PLANE_DELAY) % PLANE_EVERY;
     if (f >= PLANE_FRAMES)
@@ -297,7 +304,11 @@ fun update_plane(t)
     local.a = plane_path(p);
     local.b = plane_path(Math.Min(1, p + 0.004));
     local.angle = Math.ATan2(b.y - a.y, b.x - a.x);
-    plane.sprite.SetImage(plane.base.Rotate(angle));
+    if (Math.Abs(angle - plane.last_angle) > 0.03)
+      {
+        plane.sprite.SetImage(plane.base.Rotate(angle));
+        plane.last_angle = angle;
+      }
     plane.sprite.SetX(Math.Int(sx(a.x) - plane.base.GetWidth() / 2));
     plane.sprite.SetY(Math.Int(sy(a.y) - plane.base.GetHeight() / 2));
     plane.sprite.SetOpacity(1);
@@ -346,7 +357,9 @@ else
     jokes[21] = "systemd[1]: Reached target Couch.target...";
     jokes[22] = "Disabling 'Reply All' at kernel level...";
     jokes[23] = "Converting severance package to espresso...";
-    JOKE_COUNT = 24;
+    jokes[24] = "Piping 'quick 5-minute sync' to /dev/null...";
+    jokes[25] = "Uninstalling corporate buzzword generator...";
+    JOKE_COUNT = 26;
   }
 
 # light: kind lines only. off: plain status, no jokes.
@@ -379,7 +392,8 @@ rare[1] = "Legend says this splash once had a stand-up. Nobody came.";
 rare[2] = "You found the rare boot message. Tell no one in HR.";
 rare[3] = "The bootloader asked for a raise. Request denied.";
 rare[4] = "Plot twist: the paper plane was the CEO all along.";
-RARE_COUNT = 5;
+rare[5] = "Golden ticket unlocked: your coffee stays hot all day.";
+RARE_COUNT = 6;
 joke.rare = "";
 if (HUMOUR == "full" && Math.Random() < 0.025)
     joke.rare = rare[Math.Int(Math.Random() * (RARE_COUNT - 0.001))];
@@ -387,9 +401,9 @@ if (HUMOUR == "full" && Math.Random() < 0.025)
 FONT = "Inter " + Math.Int(19 * UI);
 SMALL_FONT = "Inter " + Math.Int(12 * UI);
 WATER_MID = (sy(HORIZON_Y) + WY + WH) / 2;
-TEXT_Y = Math.Int(WATER_MID - 26 * UI);
+TEXT_Y = Math.Min(Math.Int(WATER_MID - 26 * UI), Math.Int(WY + WH - 130 * UI));
 
-joke.index = Math.Int(Math.Random() * JOKE_COUNT);
+joke.index = Math.Int(Math.Random() * JOKE_COUNT) % JOKE_COUNT;
 joke.frame = 0;
 joke.typed = -1;
 joke.sprite = Sprite();
@@ -432,6 +446,14 @@ fun update_joke()
         joke.sprite.SetPosition(joke.x, TEXT_Y, 20);
         joke.shadow.SetPosition(joke.x + 1, TEXT_Y + 2, 19);
         joke.typed = n;
+      }
+    # When humour is off (single static message), hold steady once typed.
+    if (JOKE_COUNT <= 1 && !joke.gold)
+      {
+        joke.sprite.SetOpacity(1);
+        joke.shadow.SetOpacity(1);
+        if (n < joke.len) joke.frame++;
+        return;
       }
     local.done_at = joke.len * CHAR_FRAMES;
     local.op = 1;
@@ -511,11 +533,12 @@ fun update_bar(p)
 
 boot_progress = 0;
 daylight = 0;
+stars_hidden = 0;
 if (SUNSET) daylight = 1;
 
 fun on_boot_progress(duration, progress)
   {
-    boot_progress = progress;
+    boot_progress = Math.Clamp(progress, 0, 1);
   }
 Plymouth.SetBootProgressFunction(on_boot_progress);
 
@@ -544,10 +567,21 @@ fun update_sky(t)
     glint.sprite.SetX(Math.Int(sx(SUN_X) - glint.image.GetWidth() / 2 + Math.Sin(t * 0.08) * 6 * SC));
     glint.sprite.SetOpacity(above * (0.72 + 0.18 * Math.Sin(t * 0.09)));
 
-    for (i = 0; i < STAR_COUNT; i++)
+    local.star_fade = Math.Clamp(1 - daylight * 1.4, 0, 1);
+    if (star_fade > 0)
       {
-        local.tw = 0.55 + 0.45 * Math.Sin(stars[i].phase + t * stars[i].speed);
-        stars[i].sprite.SetOpacity(tw * Math.Clamp(1 - daylight * 1.4, 0, 1));
+        stars_hidden = 0;
+        for (local.i = 0; i < STAR_COUNT; i++)
+          {
+            local.tw = 0.55 + 0.45 * Math.Sin(stars[i].phase + t * stars[i].speed);
+            stars[i].sprite.SetOpacity(tw * star_fade);
+          }
+      }
+    else if (!stars_hidden)
+      {
+        for (local.i = 0; i < STAR_COUNT; i++)
+            stars[i].sprite.SetOpacity(0);
+        stars_hidden = 1;
       }
 
     local.s = Math.Max(0, Math.Sin(t * 0.07));
@@ -569,7 +603,6 @@ entry.sprite = Sprite(entry.image);
 entry.sprite.SetPosition(Math.Int(WX + WW / 2 - entry.image.GetWidth() / 2), Math.Int(TEXT_Y + 18 * UI), 30);
 entry.sprite.SetOpacity(0);
 bullet.image = Image("bullet.png").Scale(12 * UI, 12 * UI);
-bullet_count = 0;
 answer.sprite = Sprite();
 answer.sprite.SetZ(31);
 
@@ -590,12 +623,14 @@ fun show_dialog(text)
 
 fun set_bullets(n)
   {
-    local.shown = Math.Min(n, 24);
-    for (i = 0; i < 24; i++)
+    local.shown = Math.Min(n, 20);
+    local.gap = 14 * UI;
+    local.bw = bullet.image.GetWidth();
+    local.total_w = shown * gap - (gap - bw);
+    for (local.i = 0; i < 20; i++)
       {
         if (!bullets[i]) bullets[i] = Sprite(bullet.image);
-        local.gap = 18 * UI;
-        bullets[i].SetPosition(Math.Int(WX + WW / 2 - (shown * gap) / 2 + i * gap + 3 * UI),
+        bullets[i].SetPosition(Math.Int(WX + WW / 2 - total_w / 2 + i * gap),
                                Math.Int(TEXT_Y + 18 * UI + entry.image.GetHeight() / 2 - bullet.image.GetHeight() / 2), 32);
         if (i < shown) bullets[i].SetOpacity(1);
         else bullets[i].SetOpacity(0);

@@ -3,26 +3,40 @@
 set -u
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/layoffos"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 MARKER="$STATE_DIR/ghost-active"
 mkdir -p "$STATE_DIR"
+
+HUMOUR_FULL=1
+if [ -e /var/lib/layoffos/humour-off ] || [ -e /var/lib/layoffos/humour-light ]; then
+    HUMOUR_FULL=0
+fi
 
 if [ -f "$MARKER" ]; then
     # Turn OFF Ghost Mode & wipe session traces
     qdbus6 org.kde.klipper /klipper clearClipboardHistory >/dev/null 2>&1 || true
-    rm -f "$HOME/.local/share/recently-used.xbel"
-    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false
-    kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled true
+    rm -f "$DATA_DIR/recently-used.xbel"
+    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled false >/dev/null 2>&1 || true
+    kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled true >/dev/null 2>&1 || true
     systemctl --user try-restart plasma-kactivitymanagerd.service >/dev/null 2>&1 || true
     rm -f "$MARKER"
-    notify-send "Layoff OS · Ghost Mode OFF" "Session traces cleared and normal logging restored." 2>/dev/null || true
+    if [ "$HUMOUR_FULL" = 1 ]; then
+        notify-send "Layoff OS · Ghost Mode OFF" "Session traces cleared. Back from witness protection." 2>/dev/null || true
+    else
+        notify-send "Layoff OS · Ghost Mode OFF" "Session traces cleared and normal logging restored." 2>/dev/null || true
+    fi
 else
     # Turn ON Ghost Mode
     qdbus6 org.kde.klipper /klipper clearClipboardHistory >/dev/null 2>&1 || true
-    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true
-    kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled false
+    kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Enabled true >/dev/null 2>&1 || true
+    kwriteconfig6 --file kactivitymanagerdrc --group Plugins --key org.kde.ActivityManager.ResourceScoringEnabled false >/dev/null 2>&1 || true
     systemctl --user try-restart plasma-kactivitymanagerd.service >/dev/null 2>&1 || true
     touch "$MARKER"
-    notify-send "Layoff OS · Ghost Mode ON" "Recent files, activity scoring, and notifications paused." 2>/dev/null || true
+    if [ "$HUMOUR_FULL" = 1 ]; then
+        notify-send "Layoff OS · Ghost Mode ON" "Tracking paused. Even your browser forgot you work here." 2>/dev/null || true
+    else
+        notify-send "Layoff OS · Ghost Mode ON" "Recent files, activity scoring, and notifications paused." 2>/dev/null || true
+    fi
     if command -v firefox >/dev/null 2>&1; then
         nohup firefox --private-window >/dev/null 2>&1 &
     fi

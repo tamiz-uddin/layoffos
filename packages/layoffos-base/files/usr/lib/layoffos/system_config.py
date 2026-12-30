@@ -13,6 +13,9 @@ so the defaults shipped in /usr/lib keep applying and arrive with updates.
 from __future__ import annotations
 
 import configparser
+import os
+import re
+import shutil
 import subprocess
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -161,12 +164,59 @@ def write_humour_marker(conf: SystemConfig, state: Path = STATE_DIR) -> bool:
         if marker.name == want:
             if not marker.exists():
                 state.mkdir(parents=True, exist_ok=True)
+                os.chmod(state, 0o755)
                 marker.touch(mode=0o644)
+                os.chmod(marker, 0o644)
                 changed = True
         elif marker.exists():
             marker.unlink()
             changed = True
     return changed
+
+
+def set_humour(level: str, path: Path = CONFIG) -> str:
+    """Update [Personality] Humour in layoffos.conf while preserving comments and other sections."""
+    norm = level.strip().lower()
+    if norm not in HUMOUR_LEVELS:
+        raise ValueError(f"Invalid humour level: {level!r} (expected one of {', '.join(HUMOUR_LEVELS)})")
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    lines = text.splitlines(keepends=True)
+    in_section = False
+    section_idx: int | None = None
+    key_idx: int | None = None
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_section = stripped[1:-1].strip() == "Personality"
+            if in_section:
+                section_idx = idx
+            continue
+        if in_section and re.match(r"^\s*Humour\s*=", line):
+            key_idx = idx
+            break
+    if key_idx is not None:
+        nl = "\n" if lines[key_idx].endswith("\n") else ""
+        lines[key_idx] = f"Humour={norm}{nl}"
+    elif section_idx is not None:
+        insert_at = section_idx + 1
+        while insert_at < len(lines) and not lines[insert_at].strip().startswith("["):
+            insert_at += 1
+        if lines and not lines[insert_at - 1].endswith("\n"):
+            lines[insert_at - 1] += "\n"
+        lines.insert(insert_at, f"Humour={norm}\n")
+    else:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        if lines and lines[-1].strip() != "":
+            lines.append("\n")
+        lines.append(f"[Personality]\nHumour={norm}\n")
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text("".join(lines), encoding="utf-8")
+    tmp.chmod(0o644)
+    tmp.replace(path)
+    return norm
 
 
 def humour() -> str:
@@ -179,11 +229,13 @@ def activate(changed: list[str]) -> list[str]:
     notes = []
     if not changed:
         return notes
-    subprocess.run(["systemctl", "daemon-reload"], check=False)
+    has_systemctl = shutil.which("systemctl") is not None
+    if has_systemctl:
+        subprocess.run(["systemctl", "daemon-reload"], check=False)
     for rel in changed:
         action = _ACTIONS.get(rel)
         if action == "reboot":
             notes.append("zram (compressed swap) changes apply after the next restart.")
-        elif action and action.endswith(".service"):
+        elif action and action.endswith(".service") and has_systemctl:
             subprocess.run(["systemctl", "try-restart", action], check=False)
     return notes

@@ -9,15 +9,18 @@ Window Quick Tile Top=Meta+Ctrl+Up,Meta+Up,Quick Tile Window to the Top
 Window Quick Tile Bottom=Meta+Ctrl+Down,Meta+Down,Quick Tile Window to the Bottom
 
 [plasmashell]
-clipboard_action=Meta+V,Meta+V,Show Clipboard Items at Mouse Position
+show-on-mouse-pos=Meta+V,Meta+V,Show Clipboard Items at Mouse Position
 toggle do not disturb=Meta+Shift+D,none,Toggle do not disturb
+manage activities=none,Meta+Q,Show Activity Switcher
+next activity=none,Meta+Tab,Walk through activities
+previous activity=none,Meta+Shift+Tab,Walk through activities (Reverse)
 
 [services][org.kde.krunner.desktop]
 _launch=Meta+Space\tAlt+Space\tSearch
 
 [services][org.kde.spectacle.desktop]
 EntireDesktopScreenShot=Meta+Shift+3\tPrint
-RectangularRegionScreenShot=Meta+Shift+4\tCtrl+Shift+S\tMeta+Shift+Print
+RectangularRegionScreenShot=Meta+Shift+4\tMeta+Shift+S\tMeta+Shift+Print
 
 [services][layoffos-ask.desktop]
 _launch=Meta+Shift+Space
@@ -27,3 +30,6 @@ _launch=Meta+Shift+Y
 
 [services][layoffos-ghost.desktop]
 _launch=Meta+Shift+G
+
+[services][layoffos-hub.desktop]
+_launch=Meta+Shift+L

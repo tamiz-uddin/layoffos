@@ -13,6 +13,7 @@ const PATH = "/Effects";
 const IFACE = "org.kde.kwin.Effects";
 
 let paused = false;
+let pauseGen = 0;
 let unloaded = [];
 
 function fullscreenActive() {
@@ -21,11 +22,12 @@ function fullscreenActive() {
 }
 
 function pause() {
+    const myGen = ++pauseGen;
     unloaded = [];
     HEAVY_EFFECTS.forEach(function (effect) {
         callDBus(SERVICE, PATH, IFACE, "isEffectLoaded", effect, function (loaded) {
             // The state may have changed while waiting for the answer.
-            if (loaded && paused) {
+            if (loaded && paused && myGen === pauseGen && !unloaded.includes(effect)) {
                 unloaded.push(effect);
                 callDBus(SERVICE, PATH, IFACE, "unloadEffect", effect);
             }
@@ -34,6 +36,7 @@ function pause() {
 }
 
 function resume() {
+    pauseGen++;
     unloaded.forEach(function (effect) {
         callDBus(SERVICE, PATH, IFACE, "loadEffect", effect);
     });
@@ -54,9 +57,10 @@ function update() {
 }
 
 function watch(window) {
-    if (window) {
-        window.fullScreenChanged.connect(update);
+    if (!window || window.desktopWindow || window.dock || window.popupWindow) {
+        return;
     }
+    window.fullScreenChanged.connect(update);
 }
 
 workspace.windowList().forEach(watch);

@@ -17,6 +17,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -27,6 +28,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir -p _site/images
+          touch _site/.nojekyll
           cp site/*.html _site/
           cp docs/images/desktop.jpg docs/images/boot-splash.jpg docs/images/banner.jpg _site/images/
           cp packages/layoffos-base/files/usr/share/pixmaps/layoffos.png _site/images/logo.png

@@ -24,6 +24,8 @@ Item {
     // "full", "light" or "off".
     property string humour: "full"
     // True once the folders were read, or after a second if they cannot be.
+    property bool systemReady: false
+    property bool userReady: false
     property bool ready: false
     property var installedAt: null
     property bool lite: false
@@ -32,10 +34,15 @@ Item {
     // Read the user's Lite state (not for the login screen, which runs as sddm).
     property bool readUserState: true
 
-    readonly property int daysSinceInstall: installedAt
+    readonly property int daysSinceInstall: installedAt && !isNaN(installedAt.getTime())
         ? Math.max(0, Math.floor((Date.now() - installedAt.getTime()) / 86400000)) : -1
     // Decorative motion: off in Lite and when humour is not "full".
     readonly property bool motion: ready && !lite && humour === "full"
+
+    function _syncReady(): void {
+        if (systemReady && (!readUserState || userReady))
+            ready = true;
+    }
 
     function _readSystem(): void {
         if (systemFiles.status !== FolderListModel.Ready)
@@ -53,12 +60,16 @@ Item {
         }
         humour = level;
         installedAt = installed;
-        ready = true;
+        systemReady = true;
+        _syncReady();
     }
 
     function _readUser(): void {
-        if (userFiles.status === FolderListModel.Ready)
+        if (userFiles.status === FolderListModel.Ready) {
             lite = userFiles.count > 0;
+            userReady = true;
+            _syncReady();
+        }
     }
 
     FolderListModel {

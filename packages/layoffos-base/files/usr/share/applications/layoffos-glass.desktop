@@ -1,8 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Liquid Glass Appearance
+GenericName=Theme & Glass Controls
 Comment=Adjust Golden Gate translucency, blur, and corner geometry
 Exec=/usr/bin/layoffos-glass
 Icon=preferences-desktop-theme
+StartupWMClass=layoffos-glass
 Categories=Settings;DesktopSettings;
 Terminal=false

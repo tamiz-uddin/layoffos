@@ -18,6 +18,7 @@
     "separator",
     "os",
     "kernel",
+    "packages",
     "de",
     "shell",
     "terminal",
@@ -25,6 +26,11 @@
     "gpu",
     "memory",
     "uptime",
+    {
+      "type": "custom",
+      "key": "Meetings",
+      "format": "0 scheduled (out of office)"
+    },
     "break",
     {
       "type": "colors",

@@ -1,5 +1,5 @@
 [Core Performance]
-MemoryLevel=Aggressive
+MemoryLevel=Normal
 
 [General]
 ShowOSD=true

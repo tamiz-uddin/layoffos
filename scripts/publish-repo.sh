@@ -22,6 +22,7 @@ trap 'rm -rf "$STAGE"' EXIT
 log() { echo "[publish-repo] $*"; }
 
 [ -f "$SRC/$REPO_NAME.db.tar.gz.sig" ] || { log "Repo database is not signed; refusing to publish."; exit 1; }
+[ -f "$SRC/$REPO_NAME.files.tar.gz.sig" ] || { log "Repo files database is not signed; refusing to publish."; exit 1; }
 
 # Packages listed in the database, with their signatures.
 mapfile -t pkgs < <(tar -xOzf "$SRC/$REPO_NAME.db.tar.gz" --wildcards '*/desc' \
@@ -46,7 +47,7 @@ cp scripts/enable-updates.sh "$STAGE/enable-updates.sh"
 if ! gh release view "$TAG" >/dev/null 2>&1; then
   log "Creating release '$TAG'"
   gh release create "$TAG" --title "Layoff OS package repository" --latest=false \
-    --notes "pacman repository for Layoff OS. Not a release: assets change on every package update. Server = https://github.com/${GITHUB_REPOSITORY:-tamiz-uddin/layoffos}/releases/download/$TAG"
+    --notes "pacman repository for Layoff OS. Not a release: assets change on every package update. Server = https://github.com/${GH_REPO}/releases/download/$TAG"
 fi
 
 # Upload packages first and the database last, so a client never sees a
@@ -61,6 +62,8 @@ log "Uploading database, key and scripts"
 mapfile -t assets < <(gh release view "$TAG" --json assets --jq '.assets[].name')
 declare -A current=()
 for f in "$STAGE"/*; do current["$(basename "$f")"]=1; done
+declare -A kept=()
+for k in "${!current[@]}"; do kept["$k"]=1; done
 declare -A kept_prev=()
 # Package file names: <name>-<pkgver>-<pkgrel>-<arch>.pkg.tar.zst
 mapfile -t old < <(printf '%s\n' "${assets[@]}" | grep -E '\.pkg\.tar\.zst$' | while read -r a; do
@@ -70,11 +73,19 @@ for a in "${old[@]}"; do
   name="$(sed -E 's/-[^-]+-[^-]+-[^-]+\.pkg\.tar\.zst$//' <<<"$a")"
   if [ -z "${kept_prev[$name]:-}" ]; then
     kept_prev[$name]=1
+    kept["$a"]=1
+    kept["$a.sig"]=1
     log "Keeping previous $a"
     continue
   fi
   log "Deleting old $a"
   gh release delete-asset "$TAG" "$a" --yes
   gh release delete-asset "$TAG" "$a.sig" --yes 2>/dev/null || true
+done
+for a in "${assets[@]}"; do
+  if [[ $a == *.pkg.tar.zst.sig ]] && [ -z "${kept[$a]:-}" ]; then
+    log "Deleting orphaned signature $a"
+    gh release delete-asset "$TAG" "$a" --yes 2>/dev/null || true
+  fi
 done
 log "Done."

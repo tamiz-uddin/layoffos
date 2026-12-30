@@ -85,7 +85,8 @@ Rectangle {
             id: stageLine
             anchors.horizontalCenter: parent.horizontalCenter
             y: title.y + title.height + 14
-            text: splash.line + (env.humour === "full" ? "…" : "")
+            visible: env.ready
+            text: env.ready ? (splash.line + (env.humour === "full" ? "…" : "")) : ""
             color: "#e6d2bc"
             font.pixelSize: 16
             font.italic: env.humour === "full"

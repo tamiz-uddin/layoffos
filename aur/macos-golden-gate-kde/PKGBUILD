@@ -1,7 +1,7 @@
 # Maintainer: Tamiz Uddin <https://tamiz.pro>
 pkgname=macos-golden-gate-kde
 pkgver=0.91.4
-pkgrel=10
+pkgrel=11
 pkgdesc="Golden Gate Liquid Glass shell, dock, control center, and Dark theme for KDE Plasma 6"
 arch=('x86_64')
 url="https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde"
@@ -60,22 +60,22 @@ makedepends=(
 source=(
   'golden-gate-source.tar.zst'
   'KDE-Rounded-Corners-0.11.0.tar.gz::https://github.com/matinlotfali/KDE-Rounded-Corners/archive/refs/tags/v0.11.0.tar.gz'
-  'liquidglass-kde-widgets.tar.zst::https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/raw/d811917b7b4df83bd2b06470607580e92341a800/src/offline/desktop-widgets/liquidglass-kde-widgets.tar.zst'
+  'liquidglass-kde-widgets.tar.zst'
   'host-plasmoids.tar.zst'
   'wallpaper-dark.jpg'
 )
 noextract=('host-plasmoids.tar.zst')
 sha256sums=(
-  'SKIP'
+  'da5a87af525e25efecdddcf9717c125cfeeff7b5cc371a83fca51dc21d9b40a5'
   '73833c9835262ad212075539edad771af75adc5be62ef027e55e09da2b97f0cb'
-  'SKIP'
-  'SKIP'
-  'SKIP'
+  'a3eb4ebb39ee13134ff4309b36af6db8ce0965567febaa7c9ce07593a45129bf'
+  '0b58604709e325e48f6e97d9e6e48c16edb4359ccdd28b5820dfd15e9d2f812c'
+  '901051466879af0b14472f22ea3309d725cfdbc796565c1d54d2764bb3f5b8ed'
 )
 
 prepare() {
   cd "${srcdir}"
-  PYTHONPATH="${srcdir}/src/scripts" python3 - <<'PYEOF'
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="${srcdir}/src/scripts" python3 -B - <<'PYEOF'
 from pathlib import Path
 import rounded_corners_compat
 rounded_corners_compat.apply(Path("KDE-Rounded-Corners-0.11.0"))
@@ -191,9 +191,9 @@ package() {
     fi
     cp -a "$p" "${pkgdir}/usr/share/plasma/plasmoids/"
   done
-  tar --zstd -xf "${srcdir}/liquidglass-kde-widgets.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
+  tar --zstd --no-same-owner --no-same-permissions -xf "${srcdir}/liquidglass-kde-widgets.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
   # Overlay verified Golden Gate plasmoids (including Preset 2 detached-search Launcher, Control Center, Dock)
-  tar --zstd -xf "${srcdir}/host-plasmoids.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
+  tar --zstd --no-same-owner --no-same-permissions -xf "${srcdir}/host-plasmoids.tar.zst" -C "${pkgdir}/usr/share/plasma/plasmoids"
 
   # Install Apps dock launcher desktop entry so dock pin resolves cleanly
   if [ -f "${pkgdir}/usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/org.kde.mac-tahoe-liquid-kde.apps.desktop" ]; then
@@ -260,7 +260,7 @@ PYEOF
 
   # Assemble Aurorae window decoration (Dark only), apply Pure Fluid Glass SVGs, and brand all themes
   install -d "${pkgdir}/usr/share/aurorae/themes"
-  PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="${srcdir}/src/scripts" python3 -B - <<PYEOF
 import gzip
 import json
 import re
@@ -373,7 +373,7 @@ PYEOF
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark/mac-tahoe-liquid-kdeFinderDark.kvconfig"
   cp -a "${srcdir}/src/offline/kvantum/mac-tahoe-liquid-kde/mac-tahoe-liquid-kdeDark.svg" \
     "${pkgdir}/usr/share/Kvantum/mac-tahoe-liquid-kdeFinderDark/mac-tahoe-liquid-kdeFinderDark.svg"
-  PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="${srcdir}/src/scripts" python3 -B - <<PYEOF
 import re
 from pathlib import Path
 import glass_surfaces
@@ -397,7 +397,7 @@ PYEOF
   # Install GTK 2/3/4 theme (Dark only) with Golden Gate glassy window controls
   install -d "${pkgdir}/usr/share/themes"
   cp -a "${srcdir}/src/offline/gtk/MacTahoeLiquidKde-Dark" "${pkgdir}/usr/share/themes/"
-  PYTHONPATH="${srcdir}/src/scripts" python3 - <<PYEOF
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="${srcdir}/src/scripts" python3 -B - <<PYEOF
 from pathlib import Path
 import theme_switch
 import window_controls
@@ -414,9 +414,9 @@ PYEOF
 
   # Install cursors (Dark only) & icons (hide light base theme kept for dark inheritance)
   install -d "${pkgdir}/usr/share/icons"
-  tar --zstd -xf "${srcdir}/src/offline/cursors/MacTahoeLiquidKde-Cursors.tar.zst" -C "${pkgdir}/usr/share/icons"
+  tar --zstd --no-same-owner --no-same-permissions -xf "${srcdir}/src/offline/cursors/MacTahoeLiquidKde-Cursors.tar.zst" -C "${pkgdir}/usr/share/icons"
   rm -rf "${pkgdir}/usr/share/icons/MacTahoeLiquidKde"
-  tar --zstd -xf "${srcdir}/src/offline/icons/MacTahoeLiquidKde-Icons.tar.zst" -C "${pkgdir}/usr/share/icons"
+  tar --zstd --no-same-owner --no-same-permissions -xf "${srcdir}/src/offline/icons/MacTahoeLiquidKde-Icons.tar.zst" -C "${pkgdir}/usr/share/icons"
   python3 - <<PYEOF
 from pathlib import Path
 base_idx = Path("${pkgdir}/usr/share/icons/MacTahoeLiquidKde-Icons/index.theme")
@@ -523,4 +523,7 @@ fi
 exec python3 /usr/lib/macos-golden-gate-kde/scripts/theme_switch.py "$@"
 SH
   chmod 755 "${pkgdir}/usr/bin/mac-tahoe-theme-switch"
+  find "${pkgdir}" -name __pycache__ -type d -prune -exec rm -rf {} +
+  chown -R 0:0 "${pkgdir}"
+  chmod -R go-w "${pkgdir}"
 }

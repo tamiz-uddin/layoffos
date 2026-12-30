@@ -50,15 +50,19 @@ def gradient(size, stops, noise=0.0, seed=7):
     px = img.load()
     for y in range(h):
         t = y / (h - 1)
+        col = stops[-1][1]
         for i in range(len(stops) - 1):
             p0, c0 = stops[i]
             p1, c1 = stops[i + 1]
             if p0 <= t <= p1:
                 col = lerp_rgb(c0, c1, (t - p0) / (p1 - p0))
                 break
-        for x in range(w):
-            n = rnd.uniform(-noise, noise)
-            px[x, y] = tuple(max(0, min(255, int(c + n))) for c in col)
+        if noise == 0.0:
+            img.paste(col, (0, y, w, y + 1))
+        else:
+            for x in range(w):
+                n = rnd.uniform(-noise, noise)
+                px[x, y] = tuple(max(0, min(255, int(c + n))) for c in col)
     return img
 
 
@@ -98,7 +102,7 @@ def rounded_bar(w, h, colors, alpha=255):
     mask = Image.new("L", big.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, big.width - 1, big.height - 1), radius=big.height // 2, fill=255)
     big.paste(grad, (0, 0), mask)
-    return big.resize((w, h), Image.LANCZOS)
+    return big.resize((w, h), Image.Resampling.LANCZOS)
 
 
 # ---------------------------------------------------------------- sky layers
@@ -222,7 +226,7 @@ def make_bridge():
             if y < DECK_Y - 4:
                 d.line(S([(x, y), (x, DECK_Y)]), fill=(24, 14, 46, 170), width=s)
 
-    img = img.resize((W, H), Image.LANCZOS)
+    img = img.resize((W, H), Image.Resampling.LANCZOS)
 
     # Warm deck lamps, softly glowing
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -300,7 +304,7 @@ def make_plane():
     # Centre on a square canvas: Plymouth rotates within the image's own
     # bounds, so a non-square sprite would clip during the loop-the-loop.
     sq = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
-    sq.alpha_composite(img.resize((w, h), Image.LANCZOS), ((96 - w) // 2, (96 - h) // 2))
+    sq.alpha_composite(img.resize((w, h), Image.Resampling.LANCZOS), ((96 - w) // 2, (96 - h) // 2))
     sq.save(OUT / "plane.png", optimize=True)
 
 
@@ -315,7 +319,7 @@ def make_password_ui():
     d = ImageDraw.Draw(big)
     d.rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), radius=h * SS // 2,
                         fill=(20, 12, 40, 150), outline=(255, 255, 255, 120), width=2 * SS)
-    big.resize((w, h), Image.LANCZOS).save(OUT / "entry.png", optimize=True)
+    big.resize((w, h), Image.Resampling.LANCZOS).save(OUT / "entry.png", optimize=True)
     radial(12, [(0.0, (255, 255, 255, 255)), (0.75, (255, 255, 255, 255)), (1.0, (255, 255, 255, 0))]).save(
         OUT / "bullet.png", optimize=True)
 
@@ -329,7 +333,7 @@ def make_extras():
     d.line([(11 * s, 11 * s), (21 * s, 11 * s)], fill=(212, 108, 146, 220), width=2 * s)
     d.line([(11 * s, 15 * s), (19 * s, 15 * s)], fill=(212, 108, 146, 180), width=s)
     d.line([(11 * s, 19 * s), (17 * s, 19 * s)], fill=(212, 108, 146, 160), width=s)
-    img.resize((32, 32), Image.LANCZOS).save(OUT / "slip.png", optimize=True)
+    img.resize((32, 32), Image.Resampling.LANCZOS).save(OUT / "slip.png", optimize=True)
 
     # Soft coffee steam wisp
     radial(32, [

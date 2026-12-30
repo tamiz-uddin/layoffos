@@ -21,7 +21,11 @@ KEY_FILE=""
 ASSUME_YES=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --key) KEY_FILE="$2"; shift 2 ;;
+    --key)
+      [ $# -ge 2 ] || { echo "--key requires a file" >&2; exit 2; }
+      KEY_FILE="$2"
+      shift 2
+      ;;
     --yes) ASSUME_YES=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -36,7 +40,7 @@ ask()  {
   [ "$ASSUME_YES" = 1 ] && return 0
   local a; read -r -p "    $1 [y/N] " a; [[ $a =~ ^[Yy] ]]
 }
-unowned() { [ -e "$1" ] || [ -L "$1" ]; ! pacman -Qqo "$1" &>/dev/null; }
+unowned() { { [ -e "$1" ] || [ -L "$1" ]; } && ! pacman -Qqo "$1" &>/dev/null; }
 
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
@@ -61,7 +65,9 @@ EOF
 say "Trusting the Layoff OS signing key"
 if [ -z "$KEY_FILE" ]; then
   KEY_FILE="$work/layoffos.gpg"
-  curl -fsSL --proto '=https,http' -o "$KEY_FILE" "$REPO_URL/layoffos.gpg"
+  curl_proto='=https'
+  [[ $REPO_URL == http://* ]] && curl_proto='=http,https'
+  curl -fsSL --proto "$curl_proto" -o "$KEY_FILE" "$REPO_URL/layoffos.gpg"
 fi
 mapfile -t fprs < <(gpg --batch --with-colons --import-options show-only --import "$KEY_FILE" 2>/dev/null \
   | awk -F: '$1=="pub"{p=1} p&&$1=="fpr"{print $10; p=0}')
@@ -79,7 +85,7 @@ pacman -Sy
 # Files the package now owns but an older ISO copied in unowned: let pacman
 # replace exactly those, nothing else.
 pacman -Sw --noconfirm layoffos-base
-pkgfile="$(pacman -Sp layoffos-base | sed 's#^file://##; s#.*/##')"
+pkgfile="$(pacman -Spd --print-format '%l' layoffos-base | sed 's#^file://##; s#.*/##' | tail -n 1)"
 pkgpath="$(pacman-conf CacheDir | head -1)/$pkgfile"
 overwrite=()
 while IFS= read -r p; do
@@ -103,7 +109,7 @@ declare -A moved=(
   [/etc/sddm.conf.d/10-theme.conf]=/usr/lib/sddm/sddm.conf.d/layoffos.conf
   [/etc/NetworkManager/conf.d/wifi-backend.conf]=/usr/lib/NetworkManager/conf.d/layoffos-wifi-backend.conf
   [/etc/sysctl.d/99-layoffos-perf.conf]=/usr/lib/sysctl.d/99-layoffos-perf.conf
-  [/etc/udev/rules.d/60-ioschedulers.rules]=/usr/lib/udev/rules.d/60-ioschedulers.rules
+  [/etc/udev/rules.d/60-ioschedulers.rules]=/usr/lib/udev/rules.d/60-layoffos-ioschedulers.rules
   [/etc/systemd/zram-generator.conf]=/usr/lib/systemd/zram-generator.conf
 )
 for old in /usr/local/bin/layoffos-*; do
@@ -118,6 +124,8 @@ for old in "${!moved[@]}"; do
     same=1   # earlier in PATH than /usr/bin: an old copy would keep running
   elif [ "$old" = /etc/pacman.d/hooks/layoffos-branding.hook ] && grep -q /usr/lib/layoffos/apply-branding "$old"; then
     same=1   # older version of the packaged hook; /etc would override it
+  elif [ "$old" = /etc/udev/rules.d/60-ioschedulers.rules ]; then
+    same=1   # superseded by 60-layoffos-ioschedulers.rules
   elif cmp -s "$old" "$new" || cmp -s <(sed 's#/usr/local/bin/#/usr/bin/#g' "$old") "$new"; then
     same=1
   fi
@@ -130,7 +138,7 @@ for old in "${!moved[@]}"; do
 done
 # Global enable links that pointed at the removed /etc copies.
 rm -f /etc/systemd/user/default.target.wants/layoffos-theme-sync.path
-systemctl --global enable layoffos-theme-sync.path layoffos-update-check.timer
+systemctl --global enable layoffos-theme-sync.path layoffos-update-check.timer layoffos-power-watch.service
 
 # 5. Live ISO leftovers --------------------------------------------------------
 say "Checking for live-session leftovers"
@@ -163,8 +171,12 @@ else
           /etc/systemd/system/multi-user.target.wants/pacman-init.service \
           /etc/systemd/system/sound.target.wants/livecd-alsa-unmuter.service
     if [ "$live_user" = 1 ]; then
-      pkill -KILL -u liveuser 2>/dev/null || true
-      userdel --force --remove liveuser 2>/dev/null || userdel --force liveuser
+      if [ "${SUDO_USER:-}" = "liveuser" ]; then
+        info "Skipping removal of 'liveuser' because you are currently running this script as liveuser."
+      else
+        pkill -KILL -u liveuser 2>/dev/null || true
+        userdel --force --remove liveuser 2>/dev/null || userdel --force liveuser
+      fi
     fi
     systemctl daemon-reload 2>/dev/null || true
     info "Removed."

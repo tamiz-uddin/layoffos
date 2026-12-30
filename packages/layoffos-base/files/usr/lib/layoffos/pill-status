@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import time
 from pathlib import Path
 
 VALID_MODES = {"normal", "deepwork", "presentation", "chill"}
@@ -38,8 +40,39 @@ def read_pill_status(state_dir: Path | None = None) -> dict[str, object]:
     return {"mode": mode, "ghost": ghost, "updates": updates}
 
 
-def main() -> int:
-    print(json.dumps(read_pill_status()))
+def read_extended_status(
+    state_dir: Path | None = None,
+    system_dir: Path = Path("/var/lib/layoffos"),
+) -> dict[str, object]:
+    """Extended status for LivePill: includes Lite state, meeting-free days, and humour level."""
+    out = read_pill_status(state_dir)
+    base = state_dir or (Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")) / "layoffos")
+    lite = (base / "battery-lite").exists()
+    if not lite:
+        try:
+            lite = (base / "performance").read_text(encoding="utf-8").strip() == "lite"
+        except OSError:
+            lite = False
+    days = -1
+    marker = system_dir / "installed"
+    if marker.exists():
+        try:
+            days = max(0, int((time.time() - marker.stat().st_mtime) // 86400))
+        except OSError:
+            pass
+    humour = "full"
+    if (system_dir / "humour-off").exists():
+        humour = "off"
+    elif (system_dir / "humour-light").exists():
+        humour = "light"
+    out.update({"lite": lite, "days": days, "humour": humour})
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    data = read_extended_status() if "--extended" in args else read_pill_status()
+    print(json.dumps(data))
     return 0
 
 

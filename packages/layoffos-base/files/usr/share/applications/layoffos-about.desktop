@@ -2,8 +2,9 @@
 Type=Application
 Name=About Layoff OS
 GenericName=System Information
-Comment=View Layoff OS system info, adjust Liquid Glass, and launch installer
+Comment=View Layoff OS system info, specs, and quick settings
 Exec=/usr/bin/layoffos-about
-Icon=/usr/share/pixmaps/layoffos.png
+Icon=layoffos
+StartupWMClass=layoffos-about
 Terminal=false
 Categories=System;Settings;

@@ -19,6 +19,8 @@ depends=(
   'python'
   'python-pyqt6'
   'qt6-tools'            # qdbus6
+  'qt6-5compat'          # DropShadow in layoffos-sddm
+  'plasma5support'       # DataSource in org.layoffos.livepill
   'kconfig'              # kwriteconfig6
   'libnotify'            # notify-send
   'glib2'                # gsettings
@@ -41,7 +43,7 @@ depends=(
 optdepends=(
   'networkmanager: network controls in layoffos-ask'
   'bluez-utils: Bluetooth controls in layoffos-ask'
-  'psmisc: fuser, used by layoffos-dropshelf'
+  'psmisc: fuser, used by layoffos-ask'
   'firefox: Golden Gate Firefox defaults'
 )
 backup=('usr/share/sddm/themes/breeze/theme.conf.user'

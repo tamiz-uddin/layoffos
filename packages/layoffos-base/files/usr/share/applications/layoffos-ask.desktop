@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Ask Layoff OS
-GenericName=Natural Language Command Bar
-Comment=Run natural-language OS actions (dark mode, kill port, focus modes, math)
+GenericName=Command Palette & Launcher
+Comment=Launch apps and run OS actions (glass presets, focus modes, excuses, math, kill port)
 Exec=/usr/bin/layoffos-ask
 Icon=system-search
+StartupWMClass=layoffos-ask
 Terminal=false
 Categories=Utility;System;

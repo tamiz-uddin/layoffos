@@ -6,13 +6,15 @@
 
 <p align="center">
   <strong>Arch Linux with a Golden Gate Liquid Glass desktop.</strong><br>
-  KDE Plasma 6 on Wayland, dark only, animated living wallpaper &amp; boot splash, a graphical installer, and updates through pacman.
+  KDE Plasma 6 on Wayland, dark only, opt-in animated living wallpaper, playful personality controls, a graphical installer, and updates through pacman.
 </p>
 
 <p align="center">
   <a href="https://tamiz-uddin.github.io/layoffos/"><strong>Website</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://sourceforge.net/projects/layoffos/files/"><strong>Download the ISO</strong></a>
+  <a href="https://tamiz-uddin.github.io/layoffos/install.html"><strong>Install Guide</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://huggingface.co/datasets/tamizrabbi/layoffos"><strong>Download (Hugging Face)</strong></a>
   &nbsp;·&nbsp;
   <a href="#install">Install</a>
   &nbsp;·&nbsp;
@@ -35,10 +37,11 @@
 |---|---|
 | **Golden Gate Dark** | One consistent dark look across Plasma, Kvantum, GTK 3/4, Aurorae window decorations, icons and cursors. Layoff OS ships only Golden Gate Dark; light and extra themes are removed. |
 | **Liquid Glass** | Translucent panels, menus and windows. `layoffos-glass` sets transparency from Clear to Frosted to Tinted, has a Reduce Transparency mode, and offers window corner presets. |
-| **macOS-style layout** | Global menu top bar, Control Center, the `LivePill` capsule (media, Focus Modes, Ghost Mode and pending updates), and a centred Dock that always stays visible; maximised windows stop above it. |
-| **Own apps** | `layoffos-about`, `layoffos-ask` (command palette & app launcher), `layoffos-modes`, `layoffos-ghost`, `layoffos-updater`, `layoffos-dev-setup` and `layoffos-dropshelf` (persistent staging shelf). |
+| **macOS-style layout** | Global menu top bar, Control Center, the `LivePill` capsule (media, Focus Modes, Ghost Mode, Lite Mode, meeting-free counter and pending updates), and a centred Dock that always stays visible; maximised windows stop above it. |
+| **Own apps** | `layoffos-hub` (Layoff Lounge), `layoffos-about`, `layoffos-ask` (command palette & app launcher), `layoffos-modes`, `layoffos-ghost`, `layoffos-performance`, `layoffos-updater`, `layoffos-dev-setup` and `layoffos-dropshelf` (persistent staging shelf). |
+| **Smooth by default** | Automatic Lite mode on low-end GPUs or low battery, fullscreen glass pause, zram swap, `systemd-oomd`, and BFQ I/O scheduling on spinning disks. |
 | **Self-healing panels** | `layoffos-restore-panels` puts the top bar and the Dock back if they go missing or drift from the Layoff OS layout. |
-| **Easy install** | Boots into a live desktop; the Calamares installer turns it into a normal Arch install. |
+| **Easy install** | Boots into a live desktop; the Calamares installer offers Minimal, Standard and Developer profiles plus optional LUKS encryption and automatic driver setup. |
 | **Signed updates** | Layoff OS changes arrive with `pacman -Syu` from a signed `[layoffos]` repository. Software Update tells you when they are ready. |
 | **Boot splash** | The Golden Gate at dawn: the sun rises with boot progress and sets on shutdown. |
 
@@ -49,13 +52,35 @@
 
 ---
 
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Meta+Shift+Space` | Ask Layoff OS — command palette, apps, math, mode toggles & excuses |
+| `Meta+Shift+L` | Layoff Lounge (`layoffos-hub`) — day counter, excuses, OOO replies, controls & humour level |
+| `Meta+Shift+Y` | DropShelf — floating drag-and-drop staging shelf |
+| `Meta+Shift+G` | Ghost Mode — zero-trace privacy session toggle |
+| `Meta+Shift+S` | Rectangular screenshot (also `Meta+Shift+4`) |
+| `Meta+Shift+3` | Full-screen screenshot (also `Print`) |
+| `Meta+V` | Clipboard history at mouse pointer |
+| `Meta+Q` | Close active window |
+| `Meta+Up` / `F3` | Overview (all windows & desktops) |
+| `Meta+Ctrl+Arrows` | Quick-tile window left / right / top / bottom |
+| `Meta+Shift+D` | Toggle Do Not Disturb |
+| `Meta+Space` | KRunner quick search |
+
+---
+
 ## Download
 
 | Where | What you get |
 |---|---|
-| [Internet Archive](https://archive.org/search?query=layoffos) (recommended) | The whole ISO as one file (`layoffos-build-<number>`), its `.sha256`, and an automatic `.torrent`. |
+| [Hugging Face](https://huggingface.co/datasets/tamizrabbi/layoffos) (recommended) | Fast global CDN download of the whole ISO as one file (`build-<number>`), with its `.sha256`. |
+| [Internet Archive](https://archive.org/search?query=layoffos) | The whole ISO as one file (`layoffos-build-<number>`), its `.sha256`, and an automatic `.torrent`. |
 | [SourceForge](https://sourceforge.net/projects/layoffos/files/) | Mirror of the whole ISO as one file, in a folder per build (`build-<number>`), with its `.sha256`. |
 | [GitHub Releases](https://github.com/tamiz-uddin/layoffos/releases) | The same ISO split into parts (`.part00`, `.part01`), because GitHub limits each file to 2 GiB. |
+
+See the [full Installation & Partitioning Guide](https://tamiz-uddin.github.io/layoffos/install.html) for multi-source `aria2c` downloads, BIOS/UEFI tips, dual-booting and LUKS encryption.
 
 **Check the download.** Keep the `.iso` and the `.sha256` in the same folder:
 
@@ -109,7 +134,7 @@ An installed Layoff OS updates like any Arch system:
 sudo pacman -Syu
 ```
 
-or open **Software Update** (also in About Layoff OS). A check runs every hour and shows a notification when updates are waiting. It never installs anything by itself.
+or open **Software Update** (also available from LivePill, Ask Layoff OS, and Layoff Lounge). A check runs every hour and shows a notification when updates are waiting. It never installs anything by itself.
 
 ```
 Maintainer runs "Publish" ─► packages built and signed ─► GitHub Release "repo" ([layoffos] repository)
@@ -144,24 +169,25 @@ Calamares copies the live image, then turns it into a normal Arch install:
 
 | Step (`etc/calamares/modules/`) | What it does |
 |---|---|
-| `shellprocess-remove-live-user.conf` | Deletes `liveuser` before the `users` step, so the new user gets UID 1000 |
-| `shellprocess-prepare-boot.conf` | Restores `/boot/vmlinuz-*` (stripped by `mkarchiso`), drops the archiso mkinitcpio drop-in, runs `mkinitcpio -P` before GRUB is configured |
+| `shellprocess-remove-live-user.conf` | Deletes `liveuser` before the `users` step, so the new user gets UID 1000, and removes the archiso mkinitcpio drop-in |
 | `luksbootkeyfile.conf`, `initcpiocfg.conf` | On an encrypted disk: adds a key file, so the passphrase is asked once (by GRUB), and the `sd-encrypt` boot hook |
+| `packagechooser-profile.conf`, `contextualprocess.conf` | The Software page and its effect: `/usr/lib/layoffos/install-profile` removes Minimal apps or adds Developer tools (before `services-systemd` and `prepare-boot`) |
 | `services-systemd.conf` | Enables NetworkManager, firewalld and desktop services; disables the live ISO's systemd-networkd stack and archiso units |
-| `shellprocess.conf` | Removes live-only config (volatile journal, no-suspend, archiso SSH/resolved/network files, autologin, NOPASSWD sudo, polkit rule), generates a per-install pacman keyring, uninstalls Calamares |
-| `packagechooser-profile.conf`, `contextualprocess.conf` | The Software page and its effect: `/usr/lib/layoffos/install-profile` removes the Minimal apps or adds the Developer tools |
+| `shellprocess-drivers.conf` | Runs `/usr/lib/layoffos/hardware_drivers.py` (`layoffos-drivers --installer`) to install NVIDIA (`nvidia-open`) or VM guest tools when online, before initramfs generation |
+| `shellprocess-prepare-boot.conf` | Restores `/boot/vmlinuz-*` (stripped by `mkarchiso`), restores `fsck` hook if missing, and runs `mkinitcpio -P` before GRUB is configured |
+| `shellprocess.conf` | Removes live-only config (volatile journal, no-suspend, archiso SSH/resolved/network files, autologin, NOPASSWD sudo, polkit rule, live installer pin), generates a per-install pacman keyring, uninstalls Calamares |
 
 Everything specific to Layoff OS on an installed system comes from the `layoffos-base` package:
 
 - Branding that overrides other packages' files (`os-release`, Breeze to Fluid Glass themes, launcher clean-up) is applied by `/usr/lib/layoffos/apply-branding`. It runs from `/usr/share/libalpm/hooks/layoffos-branding.hook` after `layoffos-base`, or any package that owns those files, is installed or upgraded.
-- The boot splash is set up by `/usr/lib/layoffos/apply-splash` (Plymouth theme, `plymouth` in `/etc/mkinitcpio.conf`, initramfs rebuild). It runs from `layoffos-splash.hook` whenever the theme files change.
+- The boot splash is set up by `/usr/lib/layoffos/apply-splash` (Plymouth theme, `plymouth` in `/etc/mkinitcpio.conf`, initramfs rebuild). It runs from `layoffos-splash.hook` whenever the theme files or `plymouth` change.
 - The update check (`/usr/lib/layoffos/update-check`) works on a private copy of the sync databases (`checkupdates`), so it never leaves the system partly upgraded. It shows each set of updates once.
 
 The live ISO boots with syslinux on BIOS and systemd-boot on UEFI; installed systems use GRUB.
 
 ### Performance and low-end devices
 
-Each user is in **Full** (all Golden Gate effects) or **Lite** (liquid glass, rounded corners and large animations off, faster animations). Switch in **Layoff OS Performance** or with `layoffos-performance lite|full`.
+Each user is in **Full** (all Golden Gate effects) or **Lite** (liquid glass, rounded corners and large animations off, faster animations). Switch in **Layoff OS Performance**, **Layoff Lounge**, or with `layoffos-performance lite|full`.
 
 - **Automatic:** on the first login, Lite is chosen, and the user told why, on a device with less than 6 GB of RAM, fewer than 3 CPU threads, no graphics acceleration, older graphics (matched by the chip codename in the OpenGL renderer, such as IVB for Intel HD Graphics 4000, older AMD Radeon chips, or NVIDIA on nouveau), or integrated graphics drawing more than 400 million pixels a second (4K at 60 Hz, 1440p at 144 Hz). `layoffos-performance --detect` shows what it sees.
 - **Battery saver:** on a laptop, Lite switches on while running on battery at 30% or less, and off again when plugged in (`layoffos-power-watch.service`).
@@ -169,19 +195,19 @@ Each user is in **Full** (all Golden Gate effects) or **Lite** (liquid glass, ro
 - **Dock in fullscreen apps:** KWin keeps an auto-hiding dock hidden while a fullscreen window is active. The KWin script `layoffos-fullscreen-dock` brings it back: rest the pointer on the bottom edge for half a second and keep pushing down. While the dock is shown, keys go to the desktop until you click the app again; when the dock hides, the app gets the focus back. Turn it off in Layoff OS Performance, for example for games that scroll at the screen edge.
 - **Settings:** `/etc/layoffos/performance.conf` sets the thresholds and what Lite turns off; users override `[Lite]` and `[Battery]` in `~/.config/layoffos/performance.conf` (the Performance window writes it).
 
-System settings are in `/etc/layoffos/layoffos.conf`: how often to check for updates, zram size and algorithm, when systemd-oomd closes an app that exhausts memory, and the journal size. Saving the file applies it (`layoffos-config.path`); values that differ from the defaults become drop-ins under `/etc/systemd/`. `layoffos-config show` prints the values in effect.
+System settings are in `/etc/layoffos/layoffos.conf`: how often to check for updates, zram size and algorithm, when systemd-oomd closes an app that exhausts memory, journal size, and `[Personality] Humour`. Saving the file applies it (`layoffos-config.path`); values that differ from the defaults become drop-ins under `/etc/systemd/`. `layoffos-config show` prints the values in effect, and `layoffos-config set-humour full|light|off` updates the personality level directly.
 
-Memory: zram (compressed swap in RAM) and systemd-oomd, which closes the app using the most memory when the desktop stalls, and Plasma shows a notification. Spinning hard disks use the BFQ I/O scheduler.
+Memory: zram (compressed swap in RAM) and systemd-oomd, which closes the app using the most memory when the desktop stalls, and Plasma shows a notification. Spinning hard disks use the BFQ I/O scheduler (`60-layoffos-ioschedulers.rules`).
 
 ### Drivers
 
-Intel and AMD graphics, WiFi, Bluetooth, sound, printers (CUPS) and most other hardware use drivers in the kernel, `linux-firmware` and Mesa, loaded by udev with nothing to set up. During installation, `layoffos-drivers` (Calamares `shellprocess@drivers`) installs what remains, when there is an internet connection:
+Intel and AMD graphics, WiFi, Bluetooth, sound, printers (CUPS) and most other hardware use drivers in the kernel, `linux-firmware` and Mesa, loaded by udev with nothing to set up. During installation, `layoffos-drivers` (`shellprocess@drivers`) installs what remains, when there is an internet connection:
 
 | Hardware | What is installed |
 |---|---|
 | NVIDIA Turing (GTX 16, RTX 20) and newer | `nvidia-open`; `kms` is removed from the mkinitcpio hooks so nouveau does not load first |
 | Older NVIDIA | Nothing: nouveau, with `vulkan-nouveau`. The user is told the AUR package for NVIDIA's driver (`nvidia-580xx-dkms` or `nvidia-470xx-dkms`) |
-| Broadcom WiFi with no kernel driver | `broadcom-wl-dkms`, `linux-headers` |
+| Broadcom WiFi with no kernel driver | `broadcom-wl-dkms`, `linux-headers` (or AUR instructions if unavailable in configured repos) |
 | VirtualBox, QEMU/KVM, VMware | The guest tools |
 
 Without internet, the first login says to run `sudo layoffos-drivers install`. `layoffos-drivers` alone lists what the computer needs.
@@ -197,12 +223,11 @@ Apple's SF fonts are not shipped. `60-layoffos-font-aliases.conf` (in `/usr/shar
 - Script: `packages/layoffos-base/files/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script`
 - Artwork is generated, not hand-drawn: edit and rerun `python3 scripts/splash/make-assets.py` (needs Pillow).
 - Preview without rebooting, in an **unprivileged** container (a `--privileged` one can reach the host's `/dev/dri` and `/dev/fb0`): install `plymouth gtk3 xorg-server-xvfb`, start `Xvfb :9`, then run `plymouthd --no-daemon --kernel-command-line="splash plymouth.graphical" --tty=$(tty)` under `script` with `DISPLAY=:9`, and `plymouth --show-splash`. Add `--mode=shutdown` to see the sunset.
-
 - The script's `HUMOUR = "full";` line is set by `apply-splash` from `/etc/layoffos/layoffos.conf`. About one boot in forty opens with a rare line in gold.
 
 ### Lock, login, splash and logout screens
 
-The jokes for these screens live in one place, `org.layoffos.glass/Jokes.js` (under `/usr/lib/qt6/qml`), so the tone is the same everywhere.
+The jokes for these screens live in one place, `org.layoffos.glass/Jokes.js` (under `/usr/lib/qt6/qml`), so the tone is the same everywhere. The animated desktop wallpaper shimmer and stars are opt-in in Desktop Wallpaper settings; the paper aeroplane stays on unless `Humour` is reduced or Lite mode is active.
 
 | Screen | What it adds |
 |---|---|
@@ -210,7 +235,7 @@ The jokes for these screens live in one place, `org.layoffos.glass/Jokes.js` (un
 | Login (SDDM) | A greeting with the user's first name and the days since installation, and a different office status on the badge at each visit |
 | Plasma splash | `splash/Splash.qml` in the global theme: one line per startup stage, a six-step progress bar, the logo hopping, a paper plane |
 | Logout | One line above Plasma's buttons |
-| Notifications, terminal | Battery-saver notifications get a line; new fish terminals print one from `/usr/share/layoffos/quotes.txt` (`layoffos-quote`) |
+| Notifications, terminal | Battery-saver notifications get a line; new fish terminals print one from `/usr/share/layoffos/quotes.txt` (`layoffos-quote` — also supports `--excuse`, `--ooo` and `--status`) |
 
 Plasma 6 loads the lock and logout screens from its shell package only, so a global theme cannot change them. `apply-branding` patches Plasma's own `LockScreenUi.qml` and `Logout.qml` after every Plasma update (`layoffos-branding.hook`): it adds the decorative layer and wraps two messages, and leaves Plasma's unlocking code alone. If an update changes the places it patches, it keeps Plasma's own screen and prints a warning.
 
@@ -255,7 +280,7 @@ cd layoffos
 
 ### Step 3: Build the packages
 
-Builds `ttf-inter`, `macos-golden-gate-kde`, `calamares`, `yay-bin` and `layoffos-base` into `aur-repo/x86_64/` and generates the local `layoffos` pacman database. Packages already in `aur-repo/x86_64/` are skipped.
+Builds `ttf-inter`, `macos-golden-gate-kde`, `calamares`, `yay-bin`, `layoffos-keyring` (when `layoffos.gpg` is present) and `layoffos-base` into `aur-repo/x86_64/` and generates the local `layoffos` pacman database. Packages already in `aur-repo/x86_64/` are skipped.
 
 ```sh
 docker exec layoffos-build bash /work/scripts/build-packages.sh
@@ -285,10 +310,10 @@ Where a change goes:
    ```sh
    git pull
    ```
-2. If you edited a `PKGBUILD` (for example `aur/macos-golden-gate-kde/PKGBUILD`), delete its old `.pkg.tar.zst` **inside** the container (`aur-repo/` is owned by root), then rebuild:
+2. If you edited a `PKGBUILD` (for example `aur/macos-golden-gate-kde/PKGBUILD`), delete its old `.pkg.tar.zst*` **inside** the container (`aur-repo/` is owned by root), then rebuild:
    ```sh
    docker start layoffos-build
-   docker exec layoffos-build bash -c 'rm -f /work/aur-repo/x86_64/macos-golden-gate-kde-*.pkg.tar.zst'
+   docker exec layoffos-build bash -c 'rm -f /work/aur-repo/x86_64/macos-golden-gate-kde-*.pkg.tar.zst*'
    docker exec layoffos-build bash /work/scripts/build-packages.sh
    ```
 3. Rebuild the ISO:
@@ -304,7 +329,7 @@ Where a change goes:
 
 ## Releasing (maintainers)
 
-All three workflows run only when started by hand. Pushing a commit releases nothing.
+There are five workflows in `.github/workflows/`: `ci.yml` runs automatically on pushes to `main` and pull requests; the release and deployment workflows run when dispatched (`build-iso.yml` dispatches `mirror-iso.yml` after publishing a release).
 
 ### Build an ISO in the cloud
 
@@ -312,18 +337,24 @@ Actions > **Build Layoff OS ISO** > Run workflow, or `gh workflow run build-iso.
 
 | Input | Default | Effect |
 |---|---|---|
-| `rebuild_golden_gate` | on | Rebuild the Golden Gate theme package |
+| `rebuild_golden_gate` | off | Force-rebuild the Golden Gate theme package before building the ISO |
+| `upload_artifact` | off | Also upload the ISO as a 7-day GitHub Actions artifact (`layoffos-iso`) |
 | `publish_release` | on | Publish a GitHub Release `build-<run number>` with the ISO in parts |
+| `publish_huggingface` | on | Upload the whole ISO and its `.sha256` to Hugging Face Datasets |
 | `publish_sourceforge` | on | Upload the whole ISO and its `.sha256` to SourceForge, folder `build-<run number>` |
 | `publish_archive` | on | Upload the whole ISO and its `.sha256` to Internet Archive (`layoffos-build-<run number>`) |
 
-- `aur-repo/` is cached with `actions/cache@v4`, so `calamares` only compiles on a cache miss.
+- `aur-repo/` is cached with `actions/cache@v4`, so `calamares` only compiles on a cache miss (or when its `PKGBUILD` / `kpmcore-26.12.patch` changes).
 - Downloaded Arch packages are cached between builds (`pacman-cache/`, trimmed to the newest version of each package).
-- The finished ISO is also kept as the workflow artifact `layoffos-iso`.
+- After publishing the GitHub Release, `build-iso.yml` dispatches `mirror-iso.yml` to upload the ISO in parallel to Hugging Face, SourceForge and Internet Archive and update the release notes.
+
+### Mirror an existing ISO release
+
+Actions > **Sync ISO to Mirrors (Hugging Face, SourceForge & Internet Archive)** > Run workflow, or `gh workflow run mirror-iso.yml -f tag=build-<N>`. Leave `tag` empty to mirror the latest `build-*` release.
 
 ### Publish the website
 
-Actions > **Publish Layoff OS website** > Run workflow, or `gh workflow run pages.yml`. It publishes `site/index.html` with the screenshots from `docs/images/` to https://tamiz-uddin.github.io/layoffos/. The page reads the newest `build-<number>` release from the GitHub API, so its download button points at the newest ISO on SourceForge without editing the page; SourceForge serves it from the mirror nearest the visitor.
+Actions > **Publish Layoff OS website** > Run workflow, or `gh workflow run pages.yml`. It publishes `site/*.html` with the screenshots from `docs/images/` (and `.nojekyll`) to https://tamiz-uddin.github.io/layoffos/. The pages read the newest `build-<number>` release from the GitHub API and update the Hugging Face, Internet Archive, SourceForge and `aria2c` links automatically.
 
 ### Publish updates
 
@@ -349,6 +380,10 @@ It creates the key in your GnuPG keyring, writes the public key into `packages/l
 
 Before the key expires, extend it (`gpg --quick-set-expire "$FPR" 3y`), rerun `export-signing-key.sh`, update the secret and commit: the new `layoffos-keyring` reaches installed systems as a normal update.
 
+### One-time setup: Hugging Face upload
+
+Set the `HF_TOKEN` GitHub Actions secret (a Hugging Face write token) and optionally the `HF_DATASET_REPO` repository variable (defaults to `tamizrabbi/layoffos`).
+
 ### One-time setup: Internet Archive upload
 
 ```sh
@@ -371,7 +406,9 @@ It creates an SSH key used only by CI, stores it as the `SF_SSH_KEY` secret (not
 
 ```
 .github/workflows/
-  build-iso.yml         ISO build, GitHub Release and SourceForge upload (run by hand)
+  ci.yml                shellcheck, Python compile, Calamares YAML & unit tests (on push/PR)
+  build-iso.yml         ISO build, GitHub Release and mirror dispatch (run by hand)
+  mirror-iso.yml        mirrors a release ISO to Hugging Face, SourceForge & Internet Archive
   publish-repo.yml      builds, signs and publishes the [layoffos] package repository (run by hand)
   pages.yml             publishes the website in site/ to GitHub Pages (run by hand)
 profile/                archiso profile (the ISO definition)
@@ -384,20 +421,22 @@ packages/
   layoffos-base/        Layoff OS's own package: apps, branding, boot splash, /etc/skel defaults
     files/              the package's files, laid out as on the target filesystem
   layoffos-keyring/     public key(s) that sign the [layoffos] repository
-aur/                    AUR PKGBUILD sources (Calamares, Golden Gate Liquid KDE, Inter fonts)
+aur/                    AUR PKGBUILD sources (Calamares, Golden Gate Liquid KDE, Inter fonts, yay-bin)
 aur-repo/x86_64/        built packages and repo database (local pacman repo)
 docs/images/            screenshots used in this README and on the website
-site/                   the website (one HTML page; images are added by pages.yml)
+site/                   the website (index.html and install.html; images are added by pages.yml)
 scripts/
   build-packages.sh     builds the packages inside the Arch container
   build-iso.sh          builds the final ISO inside the Arch container
   publish-repo.sh       uploads the signed repository to the "repo" GitHub Release (CI)
+  release-notes.sh      updates GitHub Release notes with mirror links
   enable-updates.sh     one-time switch to package updates for machines from older ISOs
   export-signing-key.sh       writes the public signing key into packages/layoffos-keyring/
   setup-signing-key.sh        one-time: creates the signing key, sets the GitHub secrets
   setup-archive-key.sh        one-time: sets Internet Archive S3 secrets for ISO upload
   setup-sourceforge-key.sh    one-time: CI key for uploading ISOs to SourceForge
-tests/                  unit tests for layoffos-base apps, branding and theme sync
+  splash/make-assets.py       generates Plymouth boot splash artwork
+tests/                  unit tests for layoffos-base apps, branding, Calamares, site and theme sync
 ```
 
 ---

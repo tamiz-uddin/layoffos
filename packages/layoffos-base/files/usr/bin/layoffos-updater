@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Layoff OS Software Update — Golden Gate Pure Liquid Glass updater."""
+import json
 import os
 import platform
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from PyQt6.QtCore import QProcess, QProcessEnvironment, QTimer
@@ -11,11 +13,31 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout
 
 sys.path.insert(0, "/usr/lib/layoffos")
-from glass_ui import GlassWindow, make_glass_card, make_header
+from glass_ui import GlassWindow, make_glass_card, make_header, set_desktop_name
+import system_config
 
 # Same private database copy as /usr/lib/layoffos/update-check, so the
 # system's sync databases are never refreshed without an upgrade.
 CHECK_DB = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "layoffos" / "checkup-db"
+
+
+def _state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "layoffos"
+
+
+def write_pending_state(count: int, layoff: list[str], state_dir: Path | None = None) -> None:
+    """Keep LivePill update badge in sync immediately after a manual check."""
+    sdir = state_dir or _state_dir()
+    sdir.mkdir(parents=True, exist_ok=True)
+    pending_json = sdir / "pending-updates.json"
+    tmp = pending_json.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"count": count, "layoffos": layoff, "updated_at": int(time.time())}) + "\n",
+        encoding="utf-8",
+    )
+    tmp.replace(pending_json)
+    if count == 0:
+        (sdir / "updates-notified").unlink(missing_ok=True)
 
 
 def kernel_reboot_needed() -> bool:
@@ -27,9 +49,12 @@ def kernel_reboot_needed() -> bool:
 
 
 def layoffos_packages() -> set[str]:
-    r = subprocess.run(["pacman", "--dbpath", str(CHECK_DB), "-Slq", "layoffos"],
-                       capture_output=True, text=True)
-    return set(r.stdout.split()) if r.returncode == 0 else set()
+    try:
+        r = subprocess.run(["pacman", "--dbpath", str(CHECK_DB), "-Slq", "layoffos"],
+                           capture_output=True, text=True, check=False)
+        return set(r.stdout.split()) if r.returncode == 0 else set()
+    except OSError:
+        return set()
 
 
 class UpdaterWindow(GlassWindow):
@@ -87,7 +112,10 @@ class UpdaterWindow(GlassWindow):
             QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
-            subprocess.Popen(["systemctl", "reboot"])
+            try:
+                subprocess.Popen(["systemctl", "reboot"])
+            except OSError:
+                pass
 
     def check_updates(self) -> None:
         if self.check_proc and self.check_proc.state() != QProcess.ProcessState.NotRunning:
@@ -121,6 +149,7 @@ class UpdaterWindow(GlassWindow):
             ours = layoffos_packages()
             mine = [l for l in lines if l.split()[0] in ours]
             arch = [l for l in lines if l.split()[0] not in ours]
+            write_pending_state(len(lines), sorted({l.split()[0] for l in mine}))
             self.status.setText(f"{len(lines)} update(s) available"
                                 + (f" — {len(mine)} from Layoff OS." if mine else "."))
             text = []
@@ -131,7 +160,9 @@ class UpdaterWindow(GlassWindow):
             self.output.setPlainText("\n".join(text).rstrip())
             self.btn_update.setEnabled(True)
         elif code in (0, 2):
-            self.status.setText("Layoff OS is up to date.")
+            write_pending_state(0, [])
+            extra = " Still zero meetings." if system_config.humour() == "full" else ""
+            self.status.setText(f"Layoff OS is up to date.{extra}")
         else:
             self.status.setText("Could not reach repositories.")
             if stderr:
@@ -148,7 +179,7 @@ class UpdaterWindow(GlassWindow):
         self.update_proc = QProcess(self)
         self.update_proc.finished.connect(self._done)
         self.update_proc.errorOccurred.connect(self._on_update_error)
-        self.update_proc.start("konsole", ["--hold", "-e", "sudo", "pacman", "-Syu"])
+        self.update_proc.start("konsole", ["--separate", "--hold", "-e", "sudo", "pacman", "-Syu"])
 
     def _on_update_error(self, _err) -> None:
         self.btn_check.setEnabled(True)
@@ -161,6 +192,7 @@ class UpdaterWindow(GlassWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    set_desktop_name(app, "layoffos-updater")
     win = UpdaterWindow()
     win.show()
     raise SystemExit(app.exec())

@@ -32,7 +32,7 @@ post_install() {
 
   for unit in systemd-oomd.service layoffos-config.path power-profiles-daemon.service thermald.service fstrim.timer paccache.timer; do
     systemctl enable "$unit" >/dev/null 2>&1 || true
-    if [ -d /run/systemd/system ]; then
+    if [ -d /run/systemd/system ] && ! systemd-detect-virt -qr >/dev/null 2>&1; then
       systemctl start "$unit" >/dev/null 2>&1 || true
     fi
   done
@@ -46,6 +46,7 @@ post_upgrade() {
 
 pre_remove() {
   systemctl --global disable layoffos-theme-sync.path layoffos-update-check.timer layoffos-power-watch.service >/dev/null 2>&1 || true
+  systemctl disable layoffos-config.path >/dev/null 2>&1 || true
 }
 
 post_remove() {
