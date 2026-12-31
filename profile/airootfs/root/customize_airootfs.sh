@@ -47,6 +47,14 @@ systemctl disable NetworkManager-wait-online.service || true
 systemctl enable fstrim.timer
 systemctl enable paccache.timer
 
+# Rebuild fontconfig cache unconditionally: pacman extracts font packages with
+# preserved tarball mtimes, so fontconfig's own `fc-cache -s` ALPM hook can
+# skip /usr/share/fonts/TTF (Inter, JetBrains Mono) during pacstrap.
+fc-cache -fs
+fc-match "Inter" | grep -qi "Inter"
+fc-match "SF Pro Display" | grep -qi "Inter"
+fc-match "SF Mono" | grep -qi "JetBrains"
+
 # Plymouth boot splash: theme + plymouth hook in /etc/mkinitcpio.conf (used
 # by installed systems). apply-splash skips the initramfs rebuild while the
 # archiso drop-in exists, so rebuild here with the live configuration.

@@ -401,6 +401,73 @@ def detect_low_end(
     return False, ""
 
 
+SOFTWARE_DRM_DRIVERS = frozenset({
+    "bochs-drm", "bochs", "simpledrm", "cirrus", "qxl",
+    "vboxvideo", "hyperv_drm", "efifb", "vesafb", "udl", "gm12u320",
+})
+
+
+def detect_drm_software(drm_dir: Path = Path("/sys/class/drm")) -> bool:
+    """Return True when DRM exposes only unaccelerated/software display drivers."""
+    if not drm_dir.is_dir():
+        return False
+    try:
+        entries = list(drm_dir.iterdir())
+    except OSError:
+        return False
+    cards = [p for p in entries if re.fullmatch(r"card\d+", p.name)]
+    if not cards:
+        return False
+    if not any(p.name.startswith("renderD") for p in entries):
+        return True
+    drivers: list[str] = []
+    for card in cards:
+        driver = ""
+        uevent = card / "device" / "uevent"
+        if uevent.is_file():
+            try:
+                for line in uevent.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if line.startswith("DRIVER="):
+                        driver = line.split("=", 1)[1].strip()
+                        break
+            except OSError:
+                pass
+        if not driver:
+            drv_link = card / "device" / "driver"
+            try:
+                if drv_link.is_symlink() or drv_link.exists():
+                    driver = drv_link.resolve().name
+            except OSError:
+                pass
+        if driver:
+            drivers.append(driver)
+    return bool(drivers) and all(d in SOFTWARE_DRM_DRIVERS for d in drivers)
+
+
+def detect_low_end_pre_session(
+    conf: PerfConfig | None = None,
+    *,
+    mem_kib: int | None = None,
+    cpus: int | None = None,
+    drm_dir: Path = Path("/sys/class/drm"),
+) -> tuple[bool, str]:
+    """Fast pre-KWin check using only RAM, CPU threads, and /sys/class/drm.
+
+    Returns (True, reason) when Lite must be enabled before kwin_wayland starts,
+    or (False, "") to defer the OpenGL/iGPU screen-rate check to post-KWin auto.
+    """
+    conf = conf or PerfConfig()
+    mem_kib = mem_total_kib() if mem_kib is None else mem_kib
+    cpus = (os.cpu_count() or 0) if cpus is None else cpus
+    if mem_kib is not None and mem_kib < conf.min_ram_gb * 1024 * 1024:
+        return True, f"it has {round(mem_kib / 1024 / 1024)} GB of memory"
+    if 0 < cpus < conf.min_cpu_threads:
+        return True, f"its processor has {cpus} threads"
+    if conf.detect_software_rendering and detect_drm_software(drm_dir):
+        return True, "it has no working graphics acceleration"
+    return False, ""
+
+
 def gl_strings(kwin_info: str) -> tuple[str, str]:
     """The OpenGL vendor and renderer strings from KWin's support information."""
     vendor = renderer = ""

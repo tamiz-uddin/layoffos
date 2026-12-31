@@ -495,11 +495,11 @@ fun update_hud(p)
         return;
       }
     local.msg;
-    if (SUNSET) msg = "Punching out...  ·  Do NOT call me";
-    else if (p < 0.25) msg = "Meetings cancelled: 47  ·  Bosses muted: 1";
+    if (SUNSET) msg = "Punching out...  |  Do NOT call me";
+    else if (p < 0.25) msg = "Meetings cancelled: 47  |  Bosses muted: 1";
     else if (p < 0.50) msg = "Slack status: Permanently Offline";
-    else if (p < 0.75) msg = "PTO balance: Unlimited  ·  Dress code: Pajamas";
-    else if (p < 0.90) msg = "Productivity: 0%  ·  Vibes: 100%";
+    else if (p < 0.75) msg = "PTO balance: Unlimited  |  Dress code: Pajamas";
+    else if (p < 0.90) msg = "Productivity: 0%  |  Vibes: 100%";
     else msg = "Freedom unlocked. Welcome home.";
     # light and off: no status jokes under the bar.
     if (HUMOUR != "full")

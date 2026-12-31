@@ -67,7 +67,8 @@ package() {
             "$pkgdir"/usr/lib/layoffos/pill-status \
             "$pkgdir"/usr/lib/layoffos/sync-user-configs \
             "$pkgdir"/usr/lib/layoffos/update-check \
-            "$pkgdir"/etc/skel/.config/plasma-workspace/env/qt-style.sh
+            "$pkgdir"/etc/skel/.config/plasma-workspace/env/qt-style.sh \
+            "$pkgdir"/etc/xdg/plasma-workspace/env/layoffos-performance.sh
 
   # fontconfig convention: config in conf.avail, enabled by a link in conf.d.
   install -d "$pkgdir/etc/fonts/conf.d"

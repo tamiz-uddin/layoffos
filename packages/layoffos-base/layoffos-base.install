@@ -37,6 +37,9 @@ post_install() {
     fi
   done
   systemctl disable NetworkManager-wait-online.service >/dev/null 2>&1 || true
+
+  # Ensure Inter / JetBrains Mono font caches are indexed after upgrades too.
+  fc-cache -fs >/dev/null 2>&1 || true
 }
 
 post_upgrade() {

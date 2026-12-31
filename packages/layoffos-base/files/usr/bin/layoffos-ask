@@ -364,7 +364,7 @@ class AskWindow(GlassWindow):
     _apps_loaded = pyqtSignal(list)
 
     def __init__(self) -> None:
-        super().__init__("Ask Layoff OS", 580, 356, frameless=True, accent_rim=True, draggable=True)
+        super().__init__("Ask Layoff OS", 640, 356, frameless=True, accent_rim=True, draggable=True)
         self._apps: list[tuple[str, str, str]] = []
         self._history = load_history()
 
@@ -382,6 +382,8 @@ class AskWindow(GlassWindow):
         self.suggestions = QListWidget()
         self.suggestions.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.suggestions.setUniformItemSizes(True)
+        self.suggestions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.suggestions.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.suggestions.itemActivated.connect(self._activate_item)
         layout.addWidget(self.suggestions, 1)
 

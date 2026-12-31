@@ -28,7 +28,9 @@ export LAYOFFOS_DEFER_KWIN_RECONFIGURE="$DEFER_FLAG"
 # two CPU threads, or no graphics acceleration) switch to Lite. Decided once;
 # the user can change it any time with Layoff OS Performance.
 PERF_FILE="$STATE_DIR/layoffos/performance"
-[ -s "$PERF_FILE" ] || /usr/bin/layoffos-performance auto || true
+if [ ! -s "$PERF_FILE" ] || [ -f "$STATE_DIR/layoffos/pending-auto-lite-reason" ]; then
+    /usr/bin/layoffos-performance auto || true
+fi
 PERF_PROFILE="$(cat "$PERF_FILE" 2>/dev/null || echo undecided)"
 echo "performance profile: $PERF_PROFILE"
 

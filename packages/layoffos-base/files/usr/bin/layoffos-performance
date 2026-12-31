@@ -5,6 +5,7 @@
   layoffos-performance lite      heavy effects off (see /etc/layoffos/performance.conf)
   layoffos-performance full      all Golden Gate effects
   layoffos-performance toggle    switch between the two
+  layoffos-performance auto-pre  pre-session: choose Lite before kwin_wayland starts
   layoffos-performance auto      first login: choose Lite on low-end devices
   layoffos-performance --status  print lite, full or undecided
   layoffos-performance --config  print the settings in effect, as JSON
@@ -398,7 +399,35 @@ def main(argv: list[str]) -> int:
             _full()
         else:
             _lite()
+    elif cmd == "auto-pre":
+        if pp.current_profile() is not None:
+            return 0
+        conf = pp.load_config()
+        if not conf.auto_enabled:
+            return 0
+        low, reason = pp.detect_low_end_pre_session(conf)
+        if low:
+            pp.apply_lite(conf=conf)
+            rf = pp.state_dir() / "pending-auto-lite-reason"
+            rf.parent.mkdir(parents=True, exist_ok=True)
+            rf.write_text(reason + "\n", encoding="utf-8")
     elif cmd == "auto":
+        reason_file = pp.state_dir() / "pending-auto-lite-reason"
+        if reason_file.is_file():
+            try:
+                reason = reason_file.read_text(encoding="utf-8").strip()
+            except OSError:
+                reason = ""
+            try:
+                reason_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if pp.current_profile() == "lite":
+                why = f"This device was set to Lite because {reason}. " if reason else ""
+                _notify("Lite mode on",
+                        why + "Heavy visual effects are off so the desktop stays fast. "
+                        "To change this, open Layoff OS Performance.")
+                return 0
         if pp.current_profile() is not None:
             return 0
         conf = pp.load_config()

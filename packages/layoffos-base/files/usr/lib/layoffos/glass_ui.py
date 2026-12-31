@@ -218,6 +218,19 @@ def apply_glass_stylesheet(widget: QWidget, state: dict[str, object] | None = No
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
             height: 0px;
         }}
+        QScrollBar:horizontal {{
+            background: transparent;
+            height: 8px;
+            margin: 2px 4px 2px 4px;
+        }}
+        QScrollBar::handle:horizontal {{
+            background: {t['card_border']};
+            border-radius: 4px;
+            min-width: 24px;
+        }}
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+            width: 0px;
+        }}
         QMenu {{
             background: rgba(24, 27, 36, 238);
             color: {t['text']};

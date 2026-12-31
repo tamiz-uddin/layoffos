@@ -113,6 +113,8 @@ gwenview
 okular
 firefox
 xorg-xwayland
+# Sets the X11 default cursor for SDDM
+xorg-xsetroot
 xdg-utils
 xdg-user-dirs
 xdg-desktop-portal

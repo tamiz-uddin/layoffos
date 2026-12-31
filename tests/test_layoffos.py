@@ -1483,6 +1483,88 @@ class TestAuditFixesAndNewFeatures(unittest.TestCase):
             self.assertIn("https://tamiz-uddin.github.io/layoffos/images/desktop.jpg", html, name)
             self.assertIn("skip-link", html, name)
 
+    def test_pre_session_low_end_detection(self) -> None:
+        import performance_profile as pp
+        gib = 1024 * 1024
+        with tempfile.TemporaryDirectory() as tmp:
+            drm = Path(tmp) / "drm"
+            drm.mkdir()
+            # No DRM cards -> False
+            self.assertFalse(pp.detect_drm_software(drm))
+            self.assertEqual(pp.detect_low_end_pre_session(mem_kib=16 * gib, cpus=8, drm_dir=drm), (False, ""))
+            # Low RAM and low CPU trigger Lite even without DRM cards
+            self.assertTrue(pp.detect_low_end_pre_session(mem_kib=4 * gib, cpus=8, drm_dir=drm)[0])
+            self.assertTrue(pp.detect_low_end_pre_session(mem_kib=16 * gib, cpus=2, drm_dir=drm)[0])
+            # bochs-drm without renderD* -> software DRM
+            card0_dev = drm / "card0" / "device"
+            card0_dev.mkdir(parents=True)
+            (card0_dev / "uevent").write_text("DRIVER=bochs-drm\n", encoding="utf-8")
+            self.assertTrue(pp.detect_drm_software(drm))
+            self.assertTrue(pp.detect_low_end_pre_session(mem_kib=16 * gib, cpus=8, drm_dir=drm)[0])
+            self.assertEqual(
+                pp.detect_low_end_pre_session(
+                    pp.PerfConfig(detect_software_rendering=False),
+                    mem_kib=16 * gib, cpus=8, drm_dir=drm,
+                ),
+                (False, ""),
+            )
+            # simpledrm even with renderD128 -> software DRM
+            (drm / "renderD128").mkdir()
+            (card0_dev / "uevent").write_text("DRIVER=simpledrm\n", encoding="utf-8")
+            self.assertTrue(pp.detect_drm_software(drm))
+            # Hardware driver (i915) with renderD128 -> stays deferred (False, "")
+            (card0_dev / "uevent").write_text("DRIVER=i915\n", encoding="utf-8")
+            self.assertFalse(pp.detect_drm_software(drm))
+            self.assertEqual(pp.detect_low_end_pre_session(mem_kib=16 * gib, cpus=8, drm_dir=drm), (False, ""))
+
+    def test_plymouth_script_is_ascii_only(self) -> None:
+        script = ROOT / "packages/layoffos-base/files/usr/share/plymouth/themes/layoffos-splash/layoffos-splash.script"
+        for lineno, line in enumerate(script.read_text(encoding="utf-8").splitlines(), 1):
+            bad = [c for c in line if ord(c) > 127]
+            self.assertEqual(bad, [], f"Non-ASCII characters on line {lineno}: {line}")
+
+    def test_customize_airootfs_rebuilds_fontconfig_before_mkinitcpio(self) -> None:
+        text = (ROOT / "profile/airootfs/root/customize_airootfs.sh").read_text(encoding="utf-8")
+        self.assertIn("fc-cache -fs", text)
+        self.assertIn("mkinitcpio -P", text)
+        self.assertLess(text.index("fc-cache -fs"), text.index("mkinitcpio -P"))
+
+    def test_syslinux_layout_avoids_splash_overlap(self) -> None:
+        import re
+        head = (ROOT / "profile/syslinux/archiso_head.cfg").read_text(encoding="utf-8")
+        self.assertIn("MENU ROWS 6", head)
+        self.assertIn("MENU VSHIFT 12", head)
+        self.assertIn("MENU TIMEOUTROW 12", head)
+        self.assertIn("MENU HELPMSGROW 13", head)
+        for cfg_name in ("archiso_sys-linux.cfg", "archiso_tail.cfg"):
+            content = (ROOT / "profile/syslinux" / cfg_name).read_text(encoding="utf-8")
+            for block in re.findall(r"TEXT HELP\n(.*?)\nENDTEXT", content, re.S):
+                lines = [ln for ln in block.splitlines() if ln.strip()]
+                self.assertLessEqual(len(lines), 1, f"{cfg_name}: multi-line TEXT HELP block: {block!r}")
+
+    def test_ask_hides_horizontal_scrollbar_and_glass_styles_it(self) -> None:
+        ask_src = (ROOT / "packages/layoffos-base/files/usr/bin/layoffos-ask").read_text(encoding="utf-8")
+        glass_src = (ROOT / "packages/layoffos-base/files/usr/lib/layoffos/glass_ui.py").read_text(encoding="utf-8")
+        self.assertIn("ScrollBarAlwaysOff", ask_src)
+        self.assertIn("ElideRight", ask_src)
+        self.assertIn("QScrollBar:horizontal", glass_src)
+        try:
+            from PyQt6.QtCore import Qt
+            from PyQt6.QtWidgets import QApplication
+        except ImportError:
+            return
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        app = QApplication.instance() or QApplication([])
+        self.assertIsNotNone(app)
+        mod = _load_script("layoffos_ask_scrollbar_mod", BIN_DIR / "layoffos-ask")
+        with mock.patch.object(mod.threading, "Thread"):
+            win = mod.AskWindow()
+        try:
+            self.assertEqual(win.suggestions.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.assertEqual(win.suggestions.textElideMode(), Qt.TextElideMode.ElideRight)
+        finally:
+            win.close()
+
 
 if __name__ == "__main__":
     unittest.main()
